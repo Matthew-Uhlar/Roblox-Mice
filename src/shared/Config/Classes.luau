@@ -1,6 +1,6 @@
 --!strict
--- The 11 playable elephants (GDD §4; Tinkerphant is iteration 6; Ele Vation, Elephaid and
--- Trunkillery are iteration 7). Pure data, loads in Lune.
+-- The 12 playable elephants (GDD §4; Tinkerphant is iteration 6; Ele Vation, Elephaid and
+-- Trunkillery are iteration 7; Ele-Phantom is iteration 9). Pure data, loads in Lune.
 --
 -- Conventions (Team A):
 --   * `baseStats` are ABSOLUTE overrides on top of Stats.DEFAULT (so Elephante's
@@ -36,6 +36,7 @@ Classes.ORDER = {
 	"ele_vation",
 	"elephaid",
 	"trunkillery",
+	"ele_phantom", -- (iteration 9, team Classes)
 }
 
 Classes.DEFAULT_ID = "elephante"
@@ -409,6 +410,42 @@ local defs: { [string]: ClassDef } = {
 			armorAdd = 3,
 		},
 		passiveText = "Heavy Plating: +2 armour, +15% area, immune to slows from mice and bosses.",
+	},
+	-- (iteration 9, team Classes) docs/iter/9/PLAN.md §A: the stealth assassin. Cheese or the
+	-- stomp track only (noPassUnlock). Cloak rules and counters: Combat/Weapons `cloak`.
+	ele_phantom = {
+		id = "ele_phantom",
+		name = "Ele-Phantom",
+		role = "Infiltrator",
+		description = "A violet shadow with twin tusk blades. Slips out of sight and strikes first.",
+		color = { 75, 60, 105 },
+		unlockCost = 6000,
+		noPassUnlock = true,
+		baseStats = { ambushBonus = 0.6, moveSpeed = 17 },
+		weapon = {
+			kind = "melee_arc",
+			damage = 20,
+			cooldown = 0.8,
+			range = 9,
+			count = 1,
+			speed = 0,
+			pierce = 99,
+			area = 7,
+			knockback = 2,
+			pvpMult = 0.8,
+		},
+		ability = {
+			kind = "cloak",
+			name = "Fade",
+			description = "Vanish for 6 s (+15% speed). Rivals only see a shimmer within 18 studs; mice still smell you. "
+				.. "Attacking, casting or getting hit breaks it. Not with a rival within 12, an objective or Double or Nothing.",
+			cooldown = 14,
+			damage = 0,
+			area = 0,
+			duration = 6,
+			cloakSpeed = 1.15,
+		},
+		passiveText = "Ambush: your first hit out of cloak deals +60% damage (+25% at most against heroes); +6% move speed.",
 	},
 }
 

@@ -163,8 +163,9 @@ T.describe("Stomps (x the tier reward) and free unlocks", function()
 		for _, u in E.FREE_UNLOCKS do
 			table.insert(order, u.stomps)
 		end
-		-- iteration 6: Tinkerphant 5th; iteration 7: Ele Vation, Elephaid, Trunkillery
-		T.deepEq(order, { 3000, 8000, 20000, 50000, 80000, 110000, 140000, 170000 })
+		-- iteration 6: Tinkerphant 5th; iteration 7: Ele Vation, Elephaid, Trunkillery;
+		-- iteration 9: Ele-Phantom
+		T.deepEq(order, { 3000, 8000, 20000, 50000, 80000, 110000, 140000, 170000, 200000 })
 		local p = fresh()
 		local a = Evolution.addStomps(p, "elephante", 8500)
 		T.deepEq(a.unlocked, { "le_fante", "filet" })
@@ -315,11 +316,11 @@ T.describe("Difficulty ladder records", function()
 	end)
 end)
 
-T.describe("Challenges (34)", function()
+T.describe("Challenges (35)", function()
 	T.it(
-		"34 defs (iteration 6: Lone Tusk Tinkerphant; iteration 7: + 3 classes); none needs Robux or a friend; rewards are titles, gems or dust",
+		"35 defs (iteration 6: Lone Tusk Tinkerphant; iteration 7: + 3 classes; iteration 9: Ele-Phantom); none needs Robux or a friend; rewards are titles, gems or dust",
 		function()
-			T.eq(#CC.LIST, 34)
+			T.eq(#CC.LIST, 35)
 			for _, def in CC.LIST do
 				for k in def.reward do
 					T.truthy(k == "gemTier" or k == "gemUnique" or k == "dust" or k == "title", def.id)

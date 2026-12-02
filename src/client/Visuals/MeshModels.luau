@@ -44,6 +44,7 @@ local function optional(name: string): any
 end
 
 local Rig = optional("Rig")
+local Face = optional("Face") -- iteration 9: expression pieces (cond blink / calm / angry / happy)
 -- iter8: the rig table lives in Shared.Config.MeshData (plain numbers, shared
 -- with the server's Visuals/MeshSuit); converted to Vector3 / Color3 on first use
 local rawData: any = nil
@@ -289,6 +290,10 @@ function MeshModels.build(
 			bone = if bones then boneName else nil,
 			mesh = pc.name,
 			joint = joint, -- iter8: telegraph poses turn about it
+			-- iteration 9: face pieces (Visuals/Face) and the piece they ride
+			-- (bosses: telegraph poses follow it)
+			face = if Face and Face.isFace(pc.cond) then pc.cond else nil,
+			follow = if bones then nil else pc.bone,
 		}
 		if type(pc.anim) == "table" and (not bones or boneName == nil or pc.anim.kind == "pulse") then
 			local a = pc.anim
@@ -415,6 +420,12 @@ function MeshModels.applySets(model: Instance, destroy: boolean?, allowedOverrid
 			local set = d:GetAttribute("MeshSet")
 			if set == "mesh" or set == "parts" then
 				local hide = (set == "mesh") ~= allowed
+				-- iteration 9: face expression pieces start on the neutral face
+				-- (BotAnimator drives them; previews keep the neutral one)
+				local fc = d:GetAttribute("FaceCond")
+				if not hide and Face and Face.isFace(fc) and not Face.default(fc) then
+					hide = true
+				end
 				if destroy then
 					if hide then
 						d:Destroy()

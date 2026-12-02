@@ -11,6 +11,9 @@
 --   Rig.solve(c, root, D, A)                       A[bone] = posed bone frame
 --   Rig.place(c, i, root, A) -> CFrame             posed frame of part i
 --   Rig.rootPose(style, st, k) -> CFrame           whole-body offset (lunge, death roll)
+--   iteration 9: Rig.ease(st, D, dt) / Rig.easeRoot(st, rp, dt) blend transitions,
+--   Rig.blendIn(st) opens a window, Rig.hitFrom(st, x, z) aims the flinch,
+--   Rig.plant(g) foot-plant gait, Rig.DEATH per-mouse-type deaths.
 --
 -- `k` is the model scale (1 = the unit model) so translations follow the size.
 -- `detail` 1 = full (every bone), 2 = simplified (body bob + legs only: the
@@ -91,6 +94,14 @@ export type State = {
 	aim: number, -- bipeds: 0 = overhead wind-up (swing / throw), 1 = level aim (rifles)
 	lean: number, -- iter3: -1..1 turn lean (elephants), set by the animator from the yaw rate
 	variant: string?, -- iter1 bosses: "slam" | "charge" | "spin" | "hop" | "sway" (Rig.BOSS_VARIANTS)
+	-- iteration 9 (team Mesh)
+	hitX: number, -- local direction a hit came FROM (x, z; front = 0, -1): lean away
+	hitZ: number,
+	deathKind: string?, -- mice: Rig.DEATH style (the enemy id)
+	xfade: number, -- 1..0 transition blend window (Rig.ease / Rig.easeRoot)
+	sig: number, -- action signature of the last step (edges start a blend)
+	prev: { CFrame }?, -- last eased bone pose
+	prevRoot: CFrame?, -- last eased root pose
 }
 
 function Rig.newState(phase: number?): State
@@ -115,6 +126,13 @@ function Rig.newState(phase: number?): State
 		side = if (phase or 0) % 2 < 1 then 1 else -1,
 		aim = 0,
 		lean = 0,
+		hitX = 0,
+		hitZ = -1,
+		deathKind = nil,
+		xfade = 0,
+		sig = 0,
+		prev = nil,
+		prevRoot = nil,
 	}
 end
 
@@ -237,6 +255,87 @@ local function punch(x: number, peak: number): number
 	return 1 - smooth((x - peak) / (1 - peak))
 end
 Rig.punch = punch
+
+-- iteration 9: a foot-plant gait curve. Each leg spends 60% of the cycle on
+-- the ground sweeping back at an even pace (no sliding look), then swings
+-- forward quickly with a lift. Returns (swing angle -1..1, lift 0..1).
+local PLANT = 0.6
+local function plant(g: number): (number, number)
+	local p = (g / (2 * pi)) % 1
+	if p < PLANT then
+		return 1 - 2 * (p / PLANT), 0
+	end
+	local f = (p - PLANT) / (1 - PLANT)
+	return -1 + 2 * smooth(f), sin(f * pi)
+end
+Rig.plant = plant
+
+-- iteration 9: a hit from local direction (x, z) (the attacker's side in the
+-- model frame, front = -Z). Unknown -> from the front.
+function Rig.hitFrom(st: State, x: number?, z: number?)
+	local hx, hz = x or 0, z or 0
+	local m = math.sqrt(hx * hx + hz * hz)
+	if m < 1e-3 then
+		st.hitX, st.hitZ = 0, -1
+	else
+		st.hitX, st.hitZ = hx / m, hz / m
+	end
+end
+
+-- iteration 9: per-type mouse deaths (st.deathKind = the enemy id): time =
+-- seconds the death plays (HordeRenderer DEATH_TIME), style = rootPose branch.
+Rig.DEATH = {
+	mouse = { time = 0.45, style = "roll" }, -- pop up, roll onto the back
+	rat_runner = { time = 0.5, style = "tumble" }, -- momentum somersault forward
+	chonk = { time = 0.6, style = "flop" }, -- wobble, then flop flat
+	crumb_slinger = { time = 0.5, style = "spin" }, -- spin round and keel over
+	fuse_mouse = { time = 0.55, style = "launch" }, -- blown up high, tumbling
+	carrier = { time = 0.6, style = "float" }, -- golden: floats up twirling
+} :: { [string]: { time: number, style: string } }
+function Rig.deathTime(kind: string?): number?
+	local d = if kind then Rig.DEATH[kind] else nil
+	return if d then d.time else nil
+end
+
+-- iteration 9: smoother blending. A transition (an action starting or being
+-- cut off, a wind-up released into a strike, an LOD detail change) opens a
+-- short blend window: the pose eases from the last drawn one to the new one
+-- instead of popping. Outside a window the pose is exact (the run cycle keeps
+-- its full swing).
+Rig.BLEND_TIME = 0.16
+function Rig.blendIn(st: State)
+	st.xfade = 1
+end
+function Rig.ease(st: State, D: { CFrame }, dt: number)
+	local P = st.prev
+	if P == nil then
+		P = table.clone(D)
+		st.prev = P
+		return
+	end
+	local x = st.xfade
+	if x > 0 then
+		local a = 1 - math.exp(-dt * (8 + 44 * (1 - x)))
+		for i = 1, NB do
+			local p = P[i]:Lerp(D[i], a)
+			D[i] = p
+			P[i] = p
+		end
+	else
+		for i = 1, NB do
+			P[i] = D[i]
+		end
+	end
+end
+function Rig.easeRoot(st: State, rp: CFrame, dt: number): CFrame
+	local prev = st.prevRoot
+	local out = rp
+	if prev and st.xfade > 0 then
+		out = prev:Lerp(rp, 1 - math.exp(-dt * (8 + 44 * (1 - st.xfade))))
+	end
+	st.prevRoot = out
+	return out
+end
 
 ----------------------------------------------------------------------
 -- Root-level pose (whole body): lunge / flinch / strike / death / roar
@@ -480,9 +579,13 @@ function Rig.rootPose(style: string, st: State, k: number): CFrame
 		rx -= c * 0.12
 	end
 	if st.flinch > 0 then
+		-- iteration 9: pushed and leaning away from the side the hit came from
 		local c = punch(st.flinch, 0.25)
-		z += c * 0.22 * k
-		rx += c * 0.18
+		local hx, hz = st.hitX, st.hitZ
+		x -= hx * c * 0.22 * k
+		z -= hz * c * 0.22 * k
+		rx -= hz * c * 0.18
+		rz += hx * c * 0.18
 	end
 	if st.strike > 0 and not (variant and style == "boss") then
 		local c = punch(st.strike, 0.3)
@@ -521,10 +624,41 @@ function Rig.rootPose(style: string, st: State, k: number): CFrame
 			rx += d * 1.45
 			y += hop * 0.5 * k - smooth((st.dead - 0.6) / 0.4) * 0.6 * k
 		else
-			-- pop up, roll onto the back
-			rz += d * 2.4 * st.side
-			y += hop * 0.9 * k
-			x += d * 0.4 * k * st.side
+			local dk = if st.deathKind then Rig.DEATH[st.deathKind] else nil
+			local style = if dk then dk.style else "roll"
+			local u = st.dead
+			if style == "tumble" then
+				-- momentum: skid forward and somersault
+				rx -= smooth(u / 0.7) * 2 * pi
+				z -= smooth(u / 0.8) * 1.4 * k
+				y += sin(math.min(1, u / 0.6) * pi) * 0.6 * k
+			elseif style == "flop" then
+				-- wobble on the spot, then flop flat on the back
+				rz += sin(st.t * 26) * 0.22 * (1 - smooth(u / 0.45))
+				rx += smooth((u - 0.35) / 0.4) * 1.45
+				y += sin(math.min(1, u / 0.35) * pi) * 0.25 * k
+			elseif style == "spin" then
+				-- spin round, then keel over sideways
+				ry += smooth(u / 0.6) * 3 * pi
+				rz += smooth((u - 0.3) / 0.4) * 1.5 * st.side
+				y += hop * 0.5 * k
+			elseif style == "launch" then
+				-- blown up high, tumbling
+				y += sin(math.min(1, u / 0.85) * pi) * 2.4 * k
+				rx -= u * 4 * pi
+				rz += u * 1.5 * st.side
+				x += u * 0.8 * k * st.side
+			elseif style == "float" then
+				-- golden loot: floats up, twirling
+				y += smooth(u) * 1.8 * k
+				ry += u * 4 * pi
+				rx += sin(u * pi) * 0.2
+			else
+				-- pop up, roll onto the back
+				rz += d * 2.4 * st.side
+				y += hop * 0.9 * k
+				x += d * 0.4 * k * st.side
+			end
 		end
 	end
 	if x == 0 and y == 0 and z == 0 and rx == 0 and rz == 0 and ry == 0 then
@@ -539,26 +673,34 @@ end
 
 -- Four-legged mice: run cycle (diagonal legs), body bob, tail sway, ear flop;
 -- attack lunge; flinch; death curl.
-local function poseMouse(st: State, D: { CFrame }, _k: number, detail: number)
-	local m, g, t = st.moving, st.gait, st.t
+local function poseMouse(st: State, D: { CFrame }, k: number, detail: number)
+	local m, g, t = smooth(st.moving), st.gait, st.t
 	local sg = sin(g)
-	local legA = sg * 0.95 * m
+	-- iteration 9: foot plant (diagonal pairs), the swinging pair lifts
+	local pa, la = plant(g)
+	local pb, lb = plant(g + pi)
+	local lift = 0.12 * k * m
 	local lunge = punch(st.lunge, 0.35)
 	local curl = smooth(st.dead / 0.5) * 1.3
-	D[LFL] = ANG(legA + lunge * 0.9 + curl, 0, 0)
-	D[LBR] = ANG(legA - curl * 0.6, 0, 0)
-	D[LFR] = ANG(-legA + lunge * 0.9 + curl, 0, 0)
-	D[LBL] = ANG(-legA - curl * 0.6, 0, 0)
+	D[LFL] = CFrame.new(0, la * lift, 0) * ANG(pa * 0.95 * m + lunge * 0.9 + curl, 0, 0)
+	D[LBR] = CFrame.new(0, la * lift, 0) * ANG(pa * 0.95 * m - curl * 0.6, 0, 0)
+	D[LFR] = CFrame.new(0, lb * lift, 0) * ANG(pb * 0.95 * m + lunge * 0.9 + curl, 0, 0)
+	D[LBL] = CFrame.new(0, lb * lift, 0) * ANG(pb * 0.95 * m - curl * 0.6, 0, 0)
 	local breath = sin(t * 2.4) * 0.025
 	local bob = abs(sg) * 0.1 * m + breath
 	local flinch = punch(st.flinch, 0.25)
-	D[BODY] = CFrame.new(0, bob, 0) * ANG(-0.1 * m - lunge * 0.18 + flinch * 0.25, 0, sin(g) * 0.06 * m)
+	D[BODY] = CFrame.new(0, bob, 0)
+		* ANG(-0.1 * m - lunge * 0.18 - flinch * 0.25 * st.hitZ, 0, sin(g) * 0.06 * m + flinch * 0.2 * st.hitX)
 	if detail >= 2 then
 		D[HEAD], D[EARL], D[EARR], D[TAIL], D[TAIL2], D[WEAPON] = IDENT, IDENT, IDENT, IDENT, IDENT, IDENT
 		return
 	end
 	local look = sin(t * 0.8) * 0.3 * (1 - m)
-	D[HEAD] = ANG(sin(g * 2) * 0.07 * m + lunge * 0.12 + flinch * 0.4 + cos(t * 1.7) * 0.04, look, 0)
+	D[HEAD] = ANG(
+		sin(g * 2) * 0.07 * m + lunge * 0.12 - flinch * 0.4 * st.hitZ + cos(t * 1.7) * 0.04,
+		look - flinch * 0.3 * st.hitX,
+		0
+	)
 	local flop = sin(g - 1.1) * 0.35 * m + sin(t * 5.3) * 0.06 + lunge * 0.2
 	local back = 0.35 * m + lunge * 0.7 + flinch * 0.6 + curl * 0.4
 	D[EARL] = ANG(back, 0, flop)
@@ -572,11 +714,14 @@ end
 -- Bipeds (champions): walk cycle with counter-swinging arms, breathing, cape
 -- and tail secondary motion; telegraphed wind-up -> strike; roar; topple.
 local function poseBiped(st: State, D: { CFrame }, _k: number, detail: number)
-	local m, g, t = st.moving, st.gait, st.t
+	local m, g, t = smooth(st.moving), st.gait, st.t
 	local sg = sin(g)
 	local enr = if st.enraged then 1.6 else 1
-	D[LFL] = ANG(sg * 0.7 * m, 0, 0)
-	D[LFR] = ANG(-sg * 0.7 * m, 0, 0)
+	-- iteration 9: foot plant
+	local pa, la = plant(g)
+	local pb, lb = plant(g + pi)
+	D[LFL] = CFrame.new(0, la * 0.1 * m, 0) * ANG(pa * 0.7 * m, 0, 0)
+	D[LFR] = CFrame.new(0, lb * 0.1 * m, 0) * ANG(pb * 0.7 * m, 0, 0)
 	local breath = sin(t * 1.9 * enr) * 0.035
 	local bob = abs(cos(g)) * 0.09 * m + breath
 	local w = smooth(st.windup)
@@ -659,8 +804,8 @@ Rig.CAST = {
 -- Bot elephants: walk (legs, trunk sway, ear flaps), class auto-attack
 -- (melee trunk swing / ranged trunk aim + recoil / gust ear flap / thrust),
 -- ability rear-up, downed slump, revive hop.
-local function poseElephant(st: State, D: { CFrame }, _k: number, detail: number)
-	local m, g, t = st.moving, st.gait, st.t
+local function poseElephant(st: State, D: { CFrame }, k: number, detail: number)
+	local m, g, t = smooth(st.moving), st.gait, st.t
 	local sg = sin(g)
 	local down = smooth(st.downed)
 	-- run cycle (eased by st.moving) or, when downed, a slow crawl paddle
@@ -685,10 +830,22 @@ local function poseElephant(st: State, D: { CFrame }, _k: number, detail: number
 		else 0
 	local limp = down * 0.5
 	local splay = cCrouch * 0.35
-	D[LFL] = ANG(legA + c * 1.1 + limp - cCrouch * 0.25, 0, -splay)
-	D[LBR] = ANG(legA - c * 0.15 - limp * 0.4 + cCrouch * 0.2, 0, splay)
-	D[LFR] = ANG(-legA + c * 1.1 + limp - cCrouch * 0.25, 0, splay)
-	D[LBL] = ANG(-legA - c * 0.15 - limp * 0.4 + cCrouch * 0.2, 0, -splay)
+	-- iteration 9: foot plant while walking upright (diagonal pairs lift)
+	local up = m * (1 - down)
+	local pa, la = plant(g)
+	local pb, lb = plant(g + pi)
+	local legB = legA
+	if up > 0 then
+		legA = legA * (1 - up) + pa * 0.55 * up
+		legB = -legB * (1 - up) + pb * 0.55 * up
+	else
+		legB = -legB
+	end
+	local lift = 0.18 * k * up
+	D[LFL] = CFrame.new(0, la * lift, 0) * ANG(legA + c * 1.1 + limp - cCrouch * 0.25, 0, -splay)
+	D[LBR] = CFrame.new(0, la * lift, 0) * ANG(legA - c * 0.15 - limp * 0.4 + cCrouch * 0.2, 0, splay)
+	D[LFR] = CFrame.new(0, lb * lift, 0) * ANG(legB + c * 1.1 + limp - cCrouch * 0.25, 0, splay)
+	D[LBL] = CFrame.new(0, lb * lift, 0) * ANG(legB - c * 0.15 - limp * 0.4 + cCrouch * 0.2, 0, -splay)
 	local breath = sin(t * (if down > 0.5 then 1.2 else 2)) * 0.04
 	local bob = abs(cos(g)) * 0.12 * m + breath
 	local sw = st.swing
@@ -721,9 +878,9 @@ local function poseElephant(st: State, D: { CFrame }, _k: number, detail: number
 		bob - c * 0.3 - crouch - squash - cCrouch * 0.45 + cHop * 1.2,
 		push - thrust * 0.3 + cKick * 0.5 - cReach * 0.15
 	) * ANG(
-		c * 0.45 + leanA + fl * 0.15 - cCrouch * 0.08 + cKick * 0.12 + cHop * 0.25,
-		lean * 0.08 + cSpin,
-		sg * 0.04 * m + fl * 0.08 * st.side - lean * 0.14 * m + shift
+		c * 0.45 + leanA - fl * 0.15 * st.hitZ - cCrouch * 0.08 + cKick * 0.12 + cHop * 0.25,
+		lean * 0.08 + cSpin - fl * 0.1 * st.hitX,
+		sg * 0.04 * m + fl * 0.12 * st.hitX - lean * 0.14 * m + shift
 	)
 	if detail >= 2 then
 		D[HEAD], D[EARL], D[EARR], D[TAIL], D[TR1], D[TR2], D[TR3] =
@@ -787,6 +944,26 @@ end
 -- Advances the timers of a state by dt. `speed` = ground speed (studs/s) and
 -- `stride` = studs per gait cycle at k = 1.
 function Rig.step(st: State, dt: number, speed: number, k: number, stride: number)
+	-- iteration 9: an action starting / ending / cut off opens a blend window
+	local sig = (if st.windup > 0 then 1 else 0)
+		+ (if st.strike > 0 then 2 else 0)
+		+ (if st.cast > 0 then 4 else 0)
+		+ (if st.swing > 0 then 8 else 0)
+		+ (if st.roar > 0 then 16 else 0)
+		+ (if st.dead > 0 then 32 else 0)
+		+ (if st.downed > 0.5 then 64 else 0)
+	if sig ~= st.sig then
+		-- (a swing / cast finishing on its own curve ends at rest: no window)
+		local ended = bit32.band(st.sig, bit32.bnot(sig))
+		local started = bit32.band(sig, bit32.bnot(st.sig))
+		if started ~= 0 or bit32.band(ended, 1 + 2 + 16 + 64) ~= 0 then
+			st.xfade = 1
+		end
+		st.sig = sig
+	end
+	if st.xfade > 0 then
+		st.xfade = math.max(0, st.xfade - dt / Rig.BLEND_TIME)
+	end
 	st.t += dt * (if st.enraged then 1.5 else 1)
 	st.gait += speed * dt / math.max(0.2, stride * k) * 2 * pi
 	if st.lunge > 0 then

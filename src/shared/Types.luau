@@ -64,6 +64,8 @@ export type PlayerStats = {
 	-- (iteration 7, team Classes) new class passives (Combat/World, Combat/Weapons)
 	steadyAim: number?, -- Ele Vation: after Weapons.STEADY_TIME s standing still, + this weapon damage (and + STEADY_RANGE range)
 	allyHealShare: number?, -- Elephaid: this share of the damage dealt heals the lowest-HP squadmate nearby
+	-- (iteration 9, team Classes) Ele-Phantom (Combat/Weapons cloak)
+	ambushBonus: number?, -- + this x damage on the first attack / cast out of cloak (heroes: Weapons.AMBUSH_PVP_MAX)
 }
 
 -- World / enemy-side modifiers produced by curses and difficulty.
@@ -126,6 +128,8 @@ export type AbilityKind =
 	| "lance"
 	| "tether"
 	| "anchor"
+	-- (iteration 9, team Classes) Ele-Phantom (Combat/Weapons)
+	| "cloak"
 
 export type AbilityDef = {
 	id: string?, -- (R3) Config/ClassAbilities id; set on abilities returned with a classState
@@ -151,6 +155,8 @@ export type AbilityDef = {
 	armorAdd: number?, -- anchor: + armour while dug in
 	backward: boolean?, -- leap: jump AWAY from the aim point (Recoil Hop)
 	anchorBonus: number?, -- field: x damage when cast while dug in (Grand Bombardment)
+	-- (iteration 9, team Classes)
+	cloakSpeed: number?, -- cloak: x move speed while cloaked
 }
 
 export type ClassDef = {

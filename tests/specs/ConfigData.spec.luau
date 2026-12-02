@@ -24,6 +24,7 @@ local ABILITY_KINDS = {
 	lance = true, -- (iteration 7) Ele Vation / Elephaid / Trunkillery
 	tether = true,
 	anchor = true,
+	cloak = true, -- (iteration 9) Ele-Phantom
 }
 local RARITIES = { Common = true, Rare = true, Epic = true, Legendary = true }
 local TIERS = { Low = true, Mid = true, High = true }
@@ -117,7 +118,7 @@ end
 
 T.describe("Config.Classes", function()
 	T.it(
-		"has the 7 GDD classes (+ iteration 6 Tinkerphant, + iteration 7's 3) in ORDER with matching defs",
+		"has the 7 GDD classes (+ iteration 6 Tinkerphant, + iteration 7's 3, + iteration 9 Ele-Phantom) in ORDER with matching defs",
 		function()
 			T.deepEq(Classes.ORDER, {
 				"elephante",
@@ -131,8 +132,9 @@ T.describe("Config.Classes", function()
 				"ele_vation", -- iteration 7 (team Classes)
 				"elephaid",
 				"trunkillery",
+				"ele_phantom", -- iteration 9 (team Classes)
 			})
-			T.eq(count(Classes.defs), 11)
+			T.eq(count(Classes.defs), 12)
 			for _, id in Classes.ORDER do
 				local def = Classes.get(id)
 				T.truthy(def, id)
@@ -151,7 +153,7 @@ T.describe("Config.Classes", function()
 		T.eq(Classes.get("jumbo").unlockCost, 6000) -- iteration 6: x1.5 (was 4000)
 		T.eq(Classes.get("fizzante").unlockCost, 6000)
 		T.eq(Classes.get("tinkerphant").unlockCost, 6000)
-		for _, id in { "ele_vation", "elephaid", "trunkillery" } do -- iteration 7: cheese / stomps only
+		for _, id in { "ele_vation", "elephaid", "trunkillery", "ele_phantom" } do -- iteration 7 / 9: cheese / stomps only
 			T.eq(Classes.get(id).unlockCost, 6000, id)
 			T.eq(Classes.get(id).noPassUnlock, true, id)
 		end
@@ -211,6 +213,7 @@ T.describe("Config.Classes", function()
 			ele_vation = "lance", -- iteration 7
 			elephaid = "tether",
 			trunkillery = "anchor",
+			ele_phantom = "cloak", -- iteration 9
 		}
 		for id, kind in expect do
 			T.eq(Classes.get(id).ability.kind, kind, id)

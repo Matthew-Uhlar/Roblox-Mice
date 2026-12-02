@@ -32,9 +32,11 @@ local VALID_KINDS = {
 	lance = true, -- (iteration 7)
 	tether = true,
 	anchor = true,
+	cloak = true, -- (iteration 9) Ele-Phantom
 }
 -- (iteration 6) utility kinds (no damage of their own): exempt from damage / power checks
-local UTILITY = { barricade = true, repair = true, tether = true, anchor = true } -- (iteration 7) + tether / anchor
+-- (iteration 7) + tether / anchor; (iteration 9) + cloak
+local UTILITY = { barricade = true, repair = true, tether = true, anchor = true, cloak = true }
 
 local function state(level: number): any
 	return { xp = 0, level = level, perks = {} }
@@ -214,7 +216,12 @@ T.describe("Config/ClassAbilities", function()
 	T.it("alternates are sidegrades: no power creep over max(own base, median base)", function()
 		local bases = {}
 		for _, cid in Classes.ORDER do
-			table.insert(bases, abilityPower(ClassAbilities.forClass(cid)[1].def))
+			local def = ClassAbilities.forClass(cid)[1].def
+			-- (iteration 9) the median of the damaging bases: a 12th utility base (Ele-Phantom's
+			-- cloak) must not drag the reference down
+			if not UTILITY[def.kind] then
+				table.insert(bases, abilityPower(def))
+			end
 		end
 		table.sort(bases)
 		local median = bases[math.ceil(#bases / 2)]

@@ -224,7 +224,11 @@ T.describe("Config/Shop", function()
 				T.truthy(e.price > 0)
 			end
 		end
-		T.eq(found, 8, "8 paid classes (iteration 6: + Tinkerphant; iteration 7: + 3)")
+		T.eq(
+			found,
+			9,
+			"9 paid classes (iteration 6: + Tinkerphant; iteration 7: + 3; iteration 9: + Ele-Phantom)"
+		)
 	end)
 	T.it("has unique item ids and positive prices", function()
 		local seen = {}

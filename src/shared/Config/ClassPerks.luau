@@ -626,6 +626,51 @@ local SPECS: { [string]: { BSpec } } = {
 			k = N("Chain Blast", add({ tkShards = 2, tkNova = 10 })),
 		},
 	},
+	-- (iteration 9, team Classes) Ele-Phantom
+	ele_phantom = {
+		{
+			id = "shadow",
+			name = "Shadow",
+			theme = "Longer, faster cloaks.",
+			a = N("Soft Steps", SPD(0.02)),
+			b = N("Dusk Cloak", nil, { duration = 1.06 }),
+			c = N("Quiet Hooves", SPD(0.02)),
+			d = N("Night Owl", CDR(0.03)),
+			e1 = N("Long Shadow", nil, { duration = 1.1 }),
+			e2 = N("Slippery", add({ armor = 1 })),
+			f = N("Fade Fast", CDR(0.03)),
+			g = N("Ghost Stride", SPD(0.02)),
+			k = N("Vanishing Act", add({ tkCdKill = 0.3 })),
+		},
+		{
+			id = "ambush",
+			name = "Ambush",
+			theme = "Hit hard out of the dark.",
+			a = N("Sharp Tusks", DMG(0.02)),
+			b = N("Patience", add({ ambushBonus = 0.05 })),
+			c = N("Keen Edge", add({ critChance = 0.02 })),
+			d = N("Opening Strike", add({ ambushBonus = 0.1 })),
+			e1 = N("Backstab", add({ critMult = 0.15 })),
+			e2 = N("Cruel Edge", DMG(0.03)),
+			f = N("Honed Tusks", DMG(0.02)),
+			g = N("Deep Cuts", nil, { damage = 1.06 }),
+			k = N("Lights Out", add({ tkExecute = 0.12, ambushBonus = 0.1 })),
+		},
+		{
+			id = "duelist",
+			name = "Duelist",
+			theme = "Quick blades once the fight starts.",
+			a = N("Light Frame", HP(0.03)),
+			b = N("Quick Hands", AS(0.025)),
+			c = N("Wiry", HP(0.03)),
+			d = N("Long Blink", nil, { distance = 1.1 }),
+			e1 = N("Flurry", AS(0.04)),
+			e2 = N("Leech Blades", add({ lifesteal = 0.03 })),
+			f = N("Second Skin", HP(0.03)),
+			g = N("Night Blades", nil, { damage = 1.06, area = 1.03 }),
+			k = N("Twin Fangs", add({ tkCombo = 0.25, tkCharge = 2 })),
+		},
+	},
 }
 
 -- Descriptions ------------------------------------------------------------------------
@@ -684,6 +729,10 @@ local ADD_TEXT: { [string]: (v: number) -> string } = {
 	allyHealShare = function(v)
 		return pct(v) .. " of your damage heals the lowest-HP squadmate nearby"
 	end,
+	-- (iteration 9, team Classes)
+	ambushBonus = function(v)
+		return "+" .. pct(v) .. " damage on your first hit out of cloak (mice and bosses)"
+	end,
 }
 local WEAPON_TEXT: { [string]: string } = { range = "weapon range", knockback = "knockback" }
 local ABILITY_TEXT: { [string]: string } = {
@@ -715,6 +764,7 @@ local ORDER = {
 	"extraOrbiters",
 	"steadyAim", -- (iteration 7, team Classes)
 	"allyHealShare",
+	"ambushBonus", -- (iteration 9, team Classes)
 }
 
 local function sortedKeys(t: { [string]: any }?): { string }

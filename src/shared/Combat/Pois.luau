@@ -91,7 +91,9 @@ end
 
 -- Every slot from the map's table, then ONE rare roll for the whole stage
 -- (Config.RARES, mutually exclusive): a hit replaces a random slot.
-function Pois.rollStage(rng: Rng, mapId: string): { string }
+-- iteration 9: `stage` (optional) drops specials whose def has a later minStage; a
+-- special's `max` caps its count. Both still draw the same rng numbers.
+function Pois.rollStage(rng: Rng, mapId: string, stage: number?): { string }
 	local ids = Maps.rollPois(rng, mapId)
 	local roll = rng:nextFloat()
 	local acc = 0
@@ -114,6 +116,11 @@ function Pois.rollStage(rng: Rng, mapId: string): { string }
 	local side = Rng.new(bit32.bxor((rng :: any).state, 0x70E3))
 	for _, sp in Config.SPECIALS do
 		local r = if (sp :: any).side then side else rng
+		local spDef = Config.get(sp.id)
+		local minStage = if spDef then spDef.minStage else nil
+		local early = type(stage) == "number" and type(minStage) == "number" and stage < minStage
+		local max = (sp :: any).max or math.huge
+		local placed = 0
 		for _ = 1, (sp :: any).rolls or 1 do
 			if r:nextFloat() < sp.chance then
 				local free = {}
@@ -124,8 +131,11 @@ function Pois.rollStage(rng: Rng, mapId: string): { string }
 				end
 				if #free > 0 then
 					local i = free[r:nextInt(1, #free)]
-					ids[i] = sp.id
-					taken[i] = true
+					if not early and placed < max then -- iteration 9 (the draw above always happens)
+						ids[i] = sp.id
+						taken[i] = true
+						placed += 1
+					end
 				end
 			end
 		end
@@ -246,7 +256,13 @@ end
 -- Pois.defaultSafeZones(R)) or a champion site slides along its ring (then
 -- inward) until clear. No extra rng is drawn, so callers that pass the same
 -- arguments agree.
-function Pois.layout(rng: Rng, mapId: string, radius: number?, safeZones: { any }?): { LayoutEntry }
+function Pois.layout(
+	rng: Rng,
+	mapId: string,
+	radius: number?,
+	safeZones: { any }?,
+	stage: number? -- iteration 9: the match stage (Pois.rollStage); nil = no stage gate
+): { LayoutEntry }
 	local R = radius or Pois.arenaRadius(mapId)
 	local zones = {}
 	for _, zn in (if type(safeZones) == "table" then safeZones else Pois.defaultSafeZones(R)) do
@@ -254,7 +270,7 @@ function Pois.layout(rng: Rng, mapId: string, radius: number?, safeZones: { any 
 			table.insert(zones, zn)
 		end
 	end
-	local ids = Pois.rollStage(rng, mapId)
+	local ids = Pois.rollStage(rng, mapId, stage)
 	local out: { LayoutEntry } = {}
 	-- v3 Mouse Champion sites (drawn first: the regular slots keep clear of them)
 	local mapDef = Maps.get(mapId) :: any
@@ -442,8 +458,19 @@ function Pois.newEntity(id: number, spec: any, rng: Rng): any
 		pushBy = {} :: { [number]: number }, -- caravan: seconds pushed per squad
 		fxAt = 0,
 		woke = false, -- rescue: guards woken
+		-- iteration 9 heist (mode "heist")
+		heldAt = 0, -- last time an owner-squad hero stood inside
+		surgeAt = 0, -- next mouse surge
+		retryAt = 0, -- a failed heist can restart from this time
+		startedAt = nil :: number?,
+		alerted = nil :: { number }?, -- squads pinged when it started
+		hrng = nil :: any, -- own stream (surge angles, voucher roll)
 	}
 	e.fromX, e.fromZ = e.x, e.z
+	if e.mode == "heist" then
+		-- seeded from the POI stream's state WITHOUT advancing it (older streams unchanged)
+		e.hrng = Rng.new(bit32.bxor((rng :: any).state or 0, 0x4E15 + id))
+	end
 	if e.mode == "hazard" then
 		local traps = {}
 		local spots = if type(spec.traps) == "table" and #spec.traps > 0
@@ -472,6 +499,9 @@ function Pois.stateFx(e: any): { [string]: any }
 		squad = e.squad,
 		contested = e.contested == true,
 		owner = e.owner,
+		-- iteration 9 heist: start time and length (clients interpolate the 10% steps)
+		startedAt = if e.mode == "heist" and e.state == "active" then e.startedAt else nil,
+		dur = if e.mode == "heist" then e.channel else nil,
 	}
 end
 
@@ -502,6 +532,9 @@ function Pois.copy(e: any): { [string]: any }
 		owner = e.owner,
 		capSquad = e.capSquad,
 		left = if e.mode == "cart" then (if e.offers then Pois.cartLeft(e) else 3) else nil,
+		startedAt = e.startedAt, -- iteration 9 heist
+		alerted = if e.alerted then table.clone(e.alerted) else nil,
+		retryAt = if e.mode == "heist" then e.retryAt else nil,
 	}
 end
 
@@ -719,6 +752,9 @@ local function complete(w: any, e: any, by: number?, fled: boolean?, channellers
 			reward.kind = "vault" -- the contract's reward kind (poiKind = "cheese_vault")
 			reward.cheese = Config.vaultCheese(w.cycle, w.stage)
 			done.cheese = reward.cheese
+			if e.mode == "heist" then
+				Pois._payHeist(w, e, squad, reward, done)
+			end
 			w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "done", squad = squad, by = by })
 		end
 	elseif kindOfReward == "beacon" then
@@ -767,6 +803,163 @@ local function announce(w: any, e: any)
 	w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "start", squad = e.squad })
 	w:event({ type = "poiAlert", poi = e.id, kind = e.kind, squad = e.squad, x = e.x, z = e.z })
 end
+
+-- ===== (iteration 9, team Gameplay) Cheese Vault heist =====
+-- The squad's pay (Config HEIST_*): every member gets heistRinds and HEIST_WHEY via the
+-- World's rinds / whey events (kind "vault"), so RunDirector and the sim both pay it;
+-- one voucher roll for the squad (reward.voucher = true: each member gets one).
+function Pois._payHeist(w: any, e: any, squad: number?, reward: { [string]: any }, done: { [string]: any })
+	local rinds = Config.heistRinds(w.stage)
+	local members = 0
+	for _, p in w.playerList do
+		if squad ~= nil and squadOfHero(p) == squad then
+			members += 1
+			if type(w._grantRinds) == "function" then
+				w:_grantRinds(p, rinds, "vault")
+			end
+			if type(w._grantWhey) == "function" then
+				w:_grantWhey(p, Config.HEIST_WHEY, "vault")
+			end
+		end
+	end
+	reward.heist = true
+	reward.rinds = rinds -- per member
+	reward.whey = Config.HEIST_WHEY -- per member (already paid by the World)
+	reward.members = members
+	local roll = if e.hrng then e.hrng:nextFloat() else 1
+	reward.voucher = if roll < Config.HEIST_VOUCHER_CHANCE then true else nil
+	done.rinds, done.voucher = rinds, reward.voucher
+end
+
+local function heistSurge(w: any, e: any)
+	local n = Config.HEIST_SURGE_BASE + math.max(1, w.stage or 1)
+	local elites = if (w.stage or 1) >= 3 then 1 else 0
+	local cap = w.cap
+	w.cap = math.huge -- the surge is the vault's own, never refused by the wave cap
+	local spawned = 0
+	local a0 = if e.hrng then e.hrng:range(0, math.pi * 2) else 0
+	local ring = Config.HEIST_SURGE_RING
+	for i = 1, n + elites do
+		local a = a0 + i / (n + elites) * math.pi * 2
+		local d = if e.hrng then e.hrng:range(ring[1], ring[2]) else ring[1]
+		local ok, enemy = pcall(w.spawnEnemy, w, nil, e.x + math.cos(a) * d, e.z + math.sin(a) * d, i <= elites)
+		if ok and enemy then
+			spawned += 1
+		end
+	end
+	w.cap = cap
+	w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "surge", squad = e.squad, n = spawned })
+end
+
+local function heistStart(w: any, e: any, sq: number, by: any, now: number)
+	e.squad = sq
+	e.progress = 0
+	e.step = 0
+	e.startedAt = now
+	e.heldAt = now
+	e.surgeAt = now
+	table.clear(e.usedBy)
+	markUser(e, by.id)
+	-- rival squads with a standing hero within HEIST_ALERT_RADIUS get the ping
+	local alerted: { number } = {}
+	local r2 = Config.HEIST_ALERT_RADIUS * Config.HEIST_ALERT_RADIUS
+	for _, p in w.standing do
+		local s = squadOfHero(p)
+		if s ~= sq and not table.find(alerted, s) and (p.x - e.x) ^ 2 + (p.z - e.z) ^ 2 <= r2 then
+			table.insert(alerted, s)
+		end
+	end
+	table.sort(alerted)
+	e.alerted = alerted
+	setState(w, e, "active")
+	w:emit({
+		t = "vault",
+		id = e.id,
+		x = e.x,
+		z = e.z,
+		phase = "start",
+		squad = sq,
+		by = by.id,
+		heist = true,
+		alerted = alerted,
+		alertR = Config.HEIST_ALERT_RADIUS,
+		startedAt = now,
+		dur = e.channel,
+	})
+	w:event({
+		type = "poiAlert",
+		poi = e.id,
+		kind = e.kind,
+		squad = sq,
+		x = e.x,
+		z = e.z,
+		heist = true,
+		alerted = alerted,
+	})
+	w:event({ type = "poiActivated", poi = e.id, kind = e.kind, by = by.id, x = e.x, z = e.z, squad = sq })
+end
+
+local function heistFail(w: any, e: any, now: number)
+	local sq = e.squad
+	e.progress = 0
+	e.step = 0
+	e.squad = nil
+	e.startedAt = nil
+	e.alerted = nil
+	e.retryAt = now + Config.HEIST_RETRY
+	e.contested = false
+	setState(w, e, "idle")
+	w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "fail", squad = sq, retryAt = e.retryAt })
+	w:event({ type = "heistFailed", poi = e.id, kind = e.kind, squad = sq, x = e.x, z = e.z })
+end
+
+local function updateHeist(w: any, e: any, dt: number, now: number)
+	if e.state == "done" then
+		return
+	end
+	local inside = inRangeOf(w, e, now)
+	if e.state ~= "active" then
+		if now < e.retryAt or #inside == 0 then
+			return
+		end
+		local sq, contested = soleSquad(inside)
+		setContested(w, e, contested)
+		if sq and not contested then
+			heistStart(w, e, sq, inside[1], now)
+		end
+		return
+	end
+	local owners, rivals = {}, 0
+	for _, p in inside do
+		if squadOfHero(p) == e.squad then
+			table.insert(owners, p)
+			markUser(e, p.id)
+		else
+			rivals += 1
+		end
+	end
+	if #owners > 0 then
+		e.heldAt = now
+	elseif now - e.heldAt >= Config.HEIST_GRACE then
+		heistFail(w, e, now)
+		return
+	end
+	setContested(w, e, rivals > 0)
+	if #owners > 0 and rivals == 0 then
+		e.progress = math.min(1, e.progress + dt / math.max(0.05, e.channel))
+	end
+	if now >= e.surgeAt then
+		e.surgeAt = now + Config.HEIST_SURGE_EVERY
+		heistSurge(w, e)
+	end
+	if e.progress >= 1 then
+		complete(w, e, owners[1].id, nil, owners)
+		return
+	end
+	reportProgress(w, e)
+end
+Pois._updateHeist = updateHeist
+-- ===== end iteration 9 Cheese Vault heist =====
 
 -- Contested channel (GDD-v2 §4): one squad at a time; two squads inside hold the
 -- progress; a new squad first drains the old squad's progress (STEAL_RATE).
@@ -1312,6 +1505,8 @@ function Pois.update(w: any, dt: number, now: number)
 			updateRescue(w, e, dt, now)
 		elseif mode == "escort" then
 			updateEscort(w, e, dt, now)
+		elseif mode == "heist" then
+			updateHeist(w, e, dt, now) -- iteration 9 (team Gameplay)
 		end
 	end
 end

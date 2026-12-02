@@ -573,6 +573,8 @@ function Headless._allies(self: any): { any }
 				lastHitBy = p.lastHitBy,
 				lastHitAt = p.lastHitAt,
 				hpFrac = if p.maxHp and p.maxHp > 0 then p.hp / p.maxHp else nil, -- (iteration 7)
+				cloaked = p.cloaked == true or nil, -- (iteration 9, team Classes) as BotService
+				noAmbush = p.noAmbush == true or nil,
 			})
 		end
 	end
@@ -631,6 +633,7 @@ function Headless._drive(self: any, dt: number)
 					lastHitBy = info.lastHitBy,
 					lastHitAt = info.lastHitAt,
 					anchored = info.anchored == true, -- (iteration 7) Dig In
+					cloaked = info.cloaked == true, -- (iteration 9, team Classes) cloak
 				},
 				allies = allies,
 				enemies = enemies,
@@ -808,6 +811,11 @@ function Headless._handleEvents(self: any)
 			self.worldRinds = true
 			if m then
 				self:_earn(m.id, e.amount or 0)
+				if not m.isBot and match:isInRun(m.id) then -- (iteration 9) human rinds by source
+					local src = tostring(e.kind)
+					self.rindSrc = self.rindSrc or {}
+					self.rindSrc[src] = (self.rindSrc[src] or 0) + (e.amount or 0)
+				end
 			end
 		elseif kind == "whey" then
 			if m then
@@ -975,6 +983,29 @@ function Headless._poiReward(self: any, e: any)
 			if table.find(squads, m.squad) then
 				m.freeSecondWindUsed = false -- RunTokens refill
 				m.secondWindsThisStage = 0
+			end
+		end
+	elseif reward == "beacon" or reward == "rescue" or reward == "escort" then
+		-- (iteration 9) RunDirector K.onObjective: whey + OBJECTIVE_RINDS to each member
+		local Shop = RunWallet.Shop
+		local done = reward ~= "beacon" or e.chainDone == true
+		local key = if reward == "beacon" then "beaconChain" else reward
+		local whey = if finite(e.whey) then math.max(0, e.whey) elseif done then Shop.WHEY[key] or 0 else 0
+		local rinds = if done
+			then RunWallet.rindsFor("mouse", match.stage) / Shop.RINDS.mouse * (Shop.OBJECTIVE_RINDS[key] or 0)
+			else 0
+		for _, m in self.members do
+			if table.find(squads, m.squad) and match:isInRun(m.id) then
+				self:_earn(m.id, rinds, whey)
+				self.objRinds = (self.objRinds or 0) + (if m.isBot then 0 else rinds)
+			end
+		end
+	end
+	-- (iteration 9) the Cheese Vault heist's stall vouchers (RunDirector K.onHeistPaid)
+	if e.heist == true and e.voucher == true then
+		for _, m in self.members do
+			if table.find(squads, m.squad) and match:isInRun(m.id) then
+				RunWallet.addVoucher(self:_wallet(m.id))
 			end
 		end
 	end
@@ -1463,7 +1494,13 @@ function Headless._buildStage(self: any, mapId: string)
 		then Maps.stageRadius(mapId, match.stage)
 		else Pois.arenaRadius(mapId)
 	local layout = if self.poisOn
-		then Pois.layout(Rng.new(stageSeed):fork(Headless.POI_SALT), mapId, R, Pois.squadCorners(R))
+		then Pois.layout(
+			Rng.new(stageSeed):fork(Headless.POI_SALT),
+			mapId,
+			R,
+			Pois.squadCorners(R),
+			match.stage
+		)
 		else nil
 	local arena = Headless.arena(mapId, stageSeed, layout, R)
 	local mapDef = Maps.get(mapId) :: any
@@ -1862,6 +1899,8 @@ function Headless.playRun(self: any): any
 		v4 = self.v4,
 		routeTiers = self.routeTiers,
 		rindsEarned = if human and self.wallets[human.id] then self.wallets[human.id].rindsEarned else 0,
+		rindSources = self.rindSrc or {}, -- (iteration 9) the human's World rinds by kind
+		objectiveRinds = self.objRinds or 0, -- (iteration 9) the human's objective rinds
 		wheyEarned = if human and self.wallets[human.id] then self.wallets[human.id].wheyEarned else 0,
 	}
 end

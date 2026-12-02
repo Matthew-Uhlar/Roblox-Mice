@@ -40,8 +40,13 @@ T.describe("Config: 4 advanced abilities per class", function()
 			for i = 4, 7 do
 				local d: any = list[i].def
 				T.truthy(string.sub(d.id, 1, #cid + 1) == cid .. "_", d.id)
-				-- (iteration 7) a heal link (Elephaid's ascended tether) deals no damage
-				T.truthy(d.cooldown >= 6 and ((d.damage > 0 and d.area > 0) or (d.heal or 0) > 0), d.id)
+				-- (iteration 7) a heal link (Elephaid's ascended tether) deals no damage;
+				-- (iteration 9) neither does a cloak (Ele-Phantom: the ambush is the damage)
+				T.truthy(
+					d.cooldown >= 6
+						and ((d.damage > 0 and d.area > 0) or (d.heal or 0) > 0 or d.kind == "cloak"),
+					d.id
+				)
 				kinds[d.kind] = true
 				kindsUsed[d.kind] = true
 			end

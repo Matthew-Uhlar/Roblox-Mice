@@ -41,6 +41,7 @@ export type Wallet = {
 	ultimates: { string },
 	spent: { rinds: number, whey: number },
 	level: number?, -- iteration 4: the hero level (Leveling.levelDelta joins the layer)
+	vouchers: number?, -- iteration 9: stall vouchers (Cheese Vault heist): the next stall buff is free
 }
 
 local function finite(v: any): boolean
@@ -182,11 +183,25 @@ function RunWallet.buyBuff(w: Wallet, buffId: string, offered: { string }?): (bo
 		return false, "owned", nil
 	end
 	local price = if isClass then RunShop.CLASS_BUFF_COST else RunShop.BUFF_COST
+	-- iteration 9 (team Gameplay): a stall voucher pays for any stall buff
+	if (w.vouchers or 0) >= 1 then
+		w.vouchers = (w.vouchers or 0) - 1
+		table.insert(w.buffs, buffId)
+		return true, nil, 0
+	end
 	if not pay(w, 0, price) then
 		return false, "funds", price
 	end
 	table.insert(w.buffs, buffId)
 	return true, nil, price
+end
+
+-- iteration 9 (team Gameplay): `n` (default 1) stall vouchers (Cheese Vault heist).
+-- Kept on death; reset with the wallet each run. Returns the new count.
+function RunWallet.addVoucher(w: Wallet, n: number?): number
+	local k = if finite(n) and (n :: number) >= 1 then math.floor(n :: number) else 1
+	w.vouchers = math.min(9, (w.vouchers or 0) + k)
+	return w.vouchers :: number
 end
 
 -- why: "unknown" | "stage" | "owned" | "max" | "funds"
@@ -290,6 +305,7 @@ function RunWallet.view(w: Wallet): { [string]: any }
 		ultimates = table.clone(w.ultimates),
 		rindsEarned = math.floor(w.rindsEarned),
 		level = w.level or 1,
+		vouchers = w.vouchers or 0, -- iteration 9
 	}
 end
 

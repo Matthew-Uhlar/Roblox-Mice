@@ -1721,6 +1721,64 @@ K.onPoiActivated = function(c: Ctx, e: any)
 	end
 end
 
+-- ===== (iteration 9, team Gameplay) Cheese Vault heist =====
+-- poiAlert (heist start; `alerted` = rival squads near the vault) and heistFailed. The
+-- clients draw the ping from the Fx {t="vault", phase="start", alerted, alertR}.
+K.onHeistEvent = function(c: Ctx, e: any)
+	if e.type == "heistFailed" then
+		if Squads.isValid(e.squad) then
+			toastSquad(c, e.squad, "The Cheese Vault heist failed: nobody held the ring!", "bad")
+		end
+		return
+	end
+	if e.heist ~= true or not Squads.isValid(e.squad) then
+		return
+	end
+	local secs = math.floor((PoiDefs.get("cheese_vault") :: any).channel or 20)
+	toastSquad(
+		c,
+		e.squad,
+		string.format("Heist started! Hold the vault ring for %d s, mice incoming!", secs),
+		"info"
+	)
+	for _, s in (if type(e.alerted) == "table" then e.alerted else {}) do
+		if Squads.isValid(s) and s ~= e.squad then
+			toastSquad(c, s, squadName(e.squad) .. " is robbing the Cheese Vault nearby! Stop them!", "bad")
+		end
+	end
+end
+
+-- The heist's rinds / whey come as World rinds / whey events (kind "vault"); here: the
+-- stall vouchers (e.voucher: one per active member) and the squad's toast.
+K.onHeistPaid = function(c: Ctx, e: any, squads: { number })
+	if e.heist ~= true then
+		return
+	end
+	for _, s in squads do
+		for _, id in c.match:activeMembers(s) do
+			if e.voucher == true then
+				RunWallet.addVoucher(K.walletOf(c, id))
+				local h = c.heroes[id]
+				if h and not h.isBot and c.walletDirty then
+					c.walletDirty[id] = true
+				end
+			end
+		end
+		toastSquad(
+			c,
+			s,
+			string.format(
+				"Heist pays +%d rinds, +%d whey each%s",
+				math.floor(tonumber(e.rinds) or 0),
+				math.floor(tonumber(e.whey) or 0),
+				if e.voucher == true then " and a STALL VOUCHER (next stall buff free)!" else "!"
+			),
+			"good"
+		)
+	end
+end
+-- ===== end iteration 9 Cheese Vault heist =====
+
 K.cartPrice = function(item: any, given: any): number
 	if finite(given) and given > 0 then
 		return math.floor(given)
@@ -1901,6 +1959,7 @@ local function onPoiReward(c: Ctx, e: any)
 			)
 		end
 		if isVault then
+			pcall(K.onHeistPaid, c, e, squads) -- (iteration 9, team Gameplay) vouchers + toast
 			toastAll(c, squadName(squads[1]) .. " cracked the Cheese Vault!", "info")
 			K.tally(c, e.by, "vaults")
 			for _, sq in squads do
@@ -3111,6 +3170,13 @@ local function handleWorldEvent(e: any)
 		end
 		return
 	elseif kind == "poiProgress" then
+		return
+	elseif kind == "poiAlert" or kind == "heistFailed" then
+		-- (iteration 9, team Gameplay) Cheese Vault heist pings
+		local ok, err = pcall(K.onHeistEvent, c, e)
+		if not ok then
+			warn("[RunDirector] heist event failed: " .. tostring(err))
+		end
 		return
 	elseif kind == "minibossDead" then
 		local ok, err = pcall(K.onMinibossDead, c, e)
@@ -4527,6 +4593,13 @@ end
 
 -- Double or Nothing marks: Player / bot model attribute + Match.donMarkers.
 K.markDoN = function(c: Ctx)
+	-- (iteration 9, team Classes) Ele-Phantom: a Double-or-Nothing squad can't cloak
+	local world = c.world
+	if world and type(world.setDoubleOrNothing) == "function" then
+		for _, s in c.match:squadsInRun() do
+			pcall(world.setDoubleOrNothing, world, s, c.match:squadDoubleOrNothing(s) == true)
+		end
+	end
 	for id, h in c.heroes do
 		local on = c.match:isInRun(id) and c.match:squadDoubleOrNothing(h.squad) or nil
 		if h.isBot then
@@ -6153,7 +6226,14 @@ local function buildStage(c: Ctx, card: any)
 	-- v4: each stage is a bit smaller (Maps.stageRadius, team M1)
 	local R = K.stageRadius(card.mapId, c.match.stage)
 	local corners = Pois.squadCorners(R)
-	local okL, lay = pcall(Pois.layout, Rng.new(stageSeed):fork(RunDirector.POI_SALT), card.mapId, R, corners)
+	local okL, lay = pcall(
+		Pois.layout,
+		Rng.new(stageSeed):fork(RunDirector.POI_SALT),
+		card.mapId,
+		R,
+		corners,
+		c.match.stage -- iteration 9: the Cheese Vault heist from Config/Pois HEIST_FROM_STAGE
+	)
 	if okL and type(lay) == "table" then
 		layout = lay
 	else

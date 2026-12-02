@@ -68,6 +68,39 @@ local function meshAllowed(): boolean
 	return if MeshModels then MeshModels.allowed() else true
 end
 
+-- iteration 9 (team Mesh): hero faces (Visuals/Face: pieces with attribute
+-- FaceCond from server MeshSuit): idle blinks, angry while attacking / casting,
+-- happy on a level-up (BotAnimator.mood) and in a stage clear / results
+-- screen, eyes shut while downed or dead. Hit reacts lean away from the
+-- attacker (BotAnimator.hit with its position); transitions are eased
+-- (Rig.ease). A cloaked hero (Visuals/Cloak) keeps its face hidden.
+local function optionalSibling(name: string): any
+	local inst = script.Parent:FindFirstChild(name)
+	if inst and inst:IsA("ModuleScript") then
+		local ok, mod = pcall(require, inst)
+		return if ok and type(mod) == "table" then mod else nil
+	end
+	return nil
+end
+local Face: any = optionalSibling("Face")
+local Cloak: any = optionalSibling("Cloak")
+local StateMod: any = nil
+local function runPhase(): string?
+	if StateMod == nil then
+		local ok, st = pcall(function()
+			local controllers = script.Parent.Parent and script.Parent.Parent:FindFirstChild("Controllers")
+			local inst = controllers and controllers:FindFirstChild("State")
+			return if inst and inst:IsA("ModuleScript") then require(inst) :: any else nil
+		end)
+		StateMod = if ok and type(st) == "table" then st else false
+	end
+	if StateMod and type(StateMod.phase) == "function" then
+		local ok, ph = pcall(StateMod.phase)
+		return if ok and type(ph) == "string" then ph else nil
+	end
+	return nil
+end
+
 -- Fx weapon kind of each class (Config/Classes weapon.kind) -> attack pose.
 local SWING: { [string]: string } = {
 	elephante = "melee",
@@ -109,6 +142,10 @@ export type Rigged = {
 	owner: Model, -- the bot model, or the character wearing the suit
 	rootPosed: boolean,
 	lastYaw: number?,
+	face: { { part: BasePart, cond: string } }, -- iteration 9
+	faceKey: string,
+	mood: string?,
+	moodUntil: number,
 }
 
 local rigs: { [Model]: Rigged } = {}
@@ -134,6 +171,7 @@ function BotAnimator.compile(model: Model): Rigged?
 		return nil
 	end
 	local specs, welds, rest = {}, {}, {}
+	local face = {}
 	-- iteration 8: the hidden look's welds are not posed
 	local hiddenSet = if meshAllowed() then "parts" else "mesh"
 	for _, d in model:GetDescendants() do
@@ -142,6 +180,10 @@ function BotAnimator.compile(model: Model): Rigged?
 			local bone = p and p:GetAttribute("Bone")
 			local set = p and p:GetAttribute("MeshSet")
 			if p and type(bone) == "string" and set ~= hiddenSet then
+				local fc = p:GetAttribute("FaceCond")
+				if Face and set == "mesh" and Face.isFace(fc) then
+					table.insert(face, { part = p, cond = fc })
+				end
 				table.insert(welds, d)
 				table.insert(rest, d.C0)
 				table.insert(specs, { offset = d.C0, bone = bone })
@@ -179,7 +221,29 @@ function BotAnimator.compile(model: Model): Rigged?
 		conn = nil,
 		owner = model,
 		rootPosed = false,
+		face = face,
+		faceKey = "",
+		mood = nil,
+		moodUntil = 0,
 	}
+end
+
+-- iteration 9: shows the face pieces of the current expression (writes only on change).
+local function applyFace(r: Rigged, blink: boolean, mood: string)
+	if #r.face == 0 then
+		return
+	end
+	local cloaked = Cloak ~= nil and Cloak.isCloaked(r.model)
+	local key = if cloaked then "cloak" else Face.key(blink, mood)
+	if key == r.faceKey then
+		return
+	end
+	r.faceKey = key
+	for _, f in r.face do
+		if f.part.Parent and not cloaked then
+			f.part.LocalTransparencyModifier = if Face.shows(f.cond, blink, mood) then 0 else 1
+		end
+	end
 end
 
 -- Writes the posed C0 of every weld (`legsOnly`: just the leg bones).
@@ -278,6 +342,10 @@ local function hookModel(m: Instance)
 		if d:IsA("BasePart") and d:GetAttribute("MeshSet") ~= nil then
 			local allowed = meshAllowed()
 			local hide = (d:GetAttribute("MeshSet") == "mesh") ~= allowed
+			local fc = d:GetAttribute("FaceCond")
+			if not hide and Face and Face.isFace(fc) and not Face.default(fc) then
+				hide = true -- iteration 9: the neutral face until BotAnimator drives it
+			end
 			d.LocalTransparencyModifier = if hide then 1 else 0
 		end
 	end)
@@ -414,11 +482,28 @@ function BotAnimator.revive(id: number?)
 	end
 end
 
--- Hit react: a short flinch (players and bots).
-function BotAnimator.hit(id: number?)
+-- Hit react: a short flinch (players and bots). iteration 9: (fromX, fromZ)
+-- = where the hit came from (the attacker), so the hero leans away from it.
+function BotAnimator.hit(id: number?, fromX: number?, fromZ: number?)
 	local r = rigOf(id)
 	if r and r.st.flinch <= 0 then
+		if fromX ~= nil and fromZ ~= nil then
+			local cf = r.root.CFrame
+			local l = cf:VectorToObjectSpace(Vector3.new(fromX - cf.X, 0, fromZ - cf.Z))
+			Rig.hitFrom(r.st, l.X, l.Z)
+		else
+			Rig.hitFrom(r.st, nil, nil)
+		end
 		r.st.flinch = 0.001
+	end
+end
+
+-- iteration 9: a face mood for `dur` seconds ("happy" on a level-up, ...).
+function BotAnimator.mood(id: number?, mood: string, dur: number?)
+	local r = rigOf(id)
+	if r then
+		r.mood = mood
+		r.moodUntil = os.clock() + math.clamp(tonumber(dur) or 1.5, 0, 10)
 	end
 end
 
@@ -434,6 +519,8 @@ function BotAnimator.step(dt: number, focus: Vector3?)
 		scan()
 	end
 	local full = 0
+	local ph = if Face then runPhase() else nil
+	local cheer = ph == "StageClear" or ph == "Results"
 	for m, r in rigs do
 		if not m.Parent then
 			continue
@@ -449,7 +536,20 @@ function BotAnimator.step(dt: number, focus: Vector3?)
 		local pos = r.root.Position
 		local d2 = if focus then (pos - focus).Magnitude else 0
 		local dead = r.owner:GetAttribute("Dead") == true
-		meshDown(r, dead or r.owner:GetAttribute("Downed") == true)
+		local isDown = r.owner:GetAttribute("Downed") == true
+		meshDown(r, dead or isDown)
+		if Face and #r.face > 0 then
+			local st0 = r.st
+			local mood = "calm"
+			if st0.swing > 0 or st0.cast > 0 then
+				mood = "angry"
+			elseif r.mood and now < r.moodUntil then
+				mood = r.mood
+			elseif cheer then
+				mood = "happy"
+			end
+			applyFace(r, dead or isDown or Face.blink(st0.t, r.scale * 3.1 + #r.welds * 0.37), mood)
+		end
 		if dead or d2 > BotAnimator.SIMPLE then
 			restore(r)
 			r.lastPos = pos
@@ -477,7 +577,11 @@ function BotAnimator.step(dt: number, focus: Vector3?)
 			detail = 1
 			full += 1
 		end
+		if detail ~= r.detail and r.detail ~= 0 then
+			Rig.blendIn(st) -- iteration 9: no pop on a detail change
+		end
 		Rig.pose("elephant", st, r.D, r.scale, detail)
+		Rig.ease(st, r.D, dt)
 		if detail == 2 then
 			-- keep the body rigid at range: only the legs walk
 			r.D[B.body] = IDENT
@@ -486,7 +590,7 @@ function BotAnimator.step(dt: number, focus: Vector3?)
 			end
 		end
 		r.detail = detail
-		local rp = if detail == 1 then Rig.rootPose("elephant", st, r.scale) else IDENT
+		local rp = if detail == 1 then Rig.easeRoot(st, Rig.rootPose("elephant", st, r.scale), dt) else IDENT
 		BotAnimator.apply(r, detail == 2, if rp ~= IDENT then rp else nil)
 	end
 end

@@ -71,6 +71,7 @@ BotRoster.CLASS_ROLES = {
 	ele_vation = "ranged",
 	elephaid = "support",
 	trunkillery = "ranged",
+	ele_phantom = "ranged", -- (iteration 9, team Classes) the damage slot (stealth striker)
 } :: { [string]: string }
 
 -- Used only when Config/Classes is missing or has no free classes.

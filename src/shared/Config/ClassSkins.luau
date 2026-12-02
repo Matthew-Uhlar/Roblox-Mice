@@ -346,6 +346,31 @@ S.ACCESSORIES = {
 		attach = "head",
 		description = "A crown ringed with tiny brass cannons.",
 	},
+	-- (iteration 9, team Classes) Ele-Phantom
+	shade_hood = {
+		id = "shade_hood",
+		name = "Shade Hood",
+		attach = "head",
+		description = "A deep violet hood that hides everything but two glowing eyes.",
+	},
+	moon_mask = {
+		id = "moon_mask",
+		name = "Moon Mask",
+		attach = "face",
+		description = "A pale crescent-moon mask over the eyes.",
+	},
+	smoke_scarf = {
+		id = "smoke_scarf",
+		name = "Smoke Scarf",
+		attach = "neck",
+		description = "A long grey scarf that trails wisps of smoke.",
+	},
+	phantom_crown = {
+		id = "phantom_crown",
+		name = "Phantom Crown",
+		attach = "aura",
+		description = "A ring of ghostly violet flames floating above the head.",
+	},
 } :: { [string]: AccessoryDef }
 
 local function c(r: number, g: number, b: number): Rgb
@@ -422,6 +447,13 @@ local EARNED: { [string]: { { any } } } = {
 		{ "Ironside", "iron_visor", c(80, 85, 95), c(150, 155, 165), c(255, 120, 40) },
 		{ "Grand Battery", "cannon_crown", c(60, 40, 40), c(220, 170, 60), c(255, 230, 150) },
 	},
+	-- (iteration 9, team Classes) earned only (S.NO_PAID)
+	ele_phantom = {
+		{ "Shade", "shade_hood", c(60, 50, 85), c(140, 90, 200), c(200, 170, 255) },
+		{ "Moonlit", "moon_mask", c(40, 45, 70), c(230, 230, 245), c(150, 180, 255) },
+		{ "Smokewalker", "smoke_scarf", c(90, 90, 100), c(170, 170, 180), c(120, 255, 200) },
+		{ "Phantom Lord", "phantom_crown", c(25, 20, 40), c(170, 80, 255), c(255, 220, 120) },
+	},
 }
 
 -- Paid sets (cosmetic only). Each pass grants its whole set; every skin can also be
@@ -446,7 +478,13 @@ S.PAID_SETS = {
 }
 
 -- (iteration 6) classes without the paid sets: their earned skins only
-S.NO_PAID = table.freeze({ tinkerphant = true, ele_vation = true, elephaid = true, trunkillery = true }) :: {
+S.NO_PAID = table.freeze({
+	tinkerphant = true,
+	ele_vation = true,
+	elephaid = true,
+	trunkillery = true,
+	ele_phantom = true, -- (iteration 9, team Classes)
+}) :: {
 	[string]: boolean,
 }
 
@@ -462,6 +500,7 @@ local CLASS_ORDER = {
 	"ele_vation", -- (iteration 7, team Classes)
 	"elephaid",
 	"trunkillery",
+	"ele_phantom", -- (iteration 9, team Classes)
 }
 local CLASS_NAMES: { [string]: string } = {
 	elephante = "Elephante",
@@ -475,6 +514,7 @@ local CLASS_NAMES: { [string]: string } = {
 	ele_vation = "Ele Vation", -- (iteration 7, team Classes)
 	elephaid = "Elephaid",
 	trunkillery = "Trunktillery", -- display name (Classes.luau)
+	ele_phantom = "Ele-Phantom", -- (iteration 9, team Classes)
 }
 
 local list: { SkinDef } = {}

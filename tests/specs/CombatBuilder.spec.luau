@@ -93,7 +93,7 @@ T.describe("Tinkerphant config", function()
 		T.truthy(def.noPassUnlock)
 		T.near(def.baseStats.buildHpMult, 1.25)
 		local last = Evolutions.FREE_UNLOCKS[5] -- (iteration 7) 3 more classes follow it
-		T.eq(#Evolutions.FREE_UNLOCKS, 8)
+		T.eq(#Evolutions.FREE_UNLOCKS, 9) -- (iteration 9) + Ele-Phantom
 		T.eq(last.classId, ID)
 		T.truthy(last.stomps > Evolutions.FREE_UNLOCKS[4].stomps)
 		-- Founders' Stampede (Robux) unlocks the other classes but never this one

@@ -25,6 +25,7 @@ GemEffects.UNIQUES = table.freeze({
 	u_ele_vation = { classId = "ele_vation", delta = { add = { pierceBonus = 1 } } },
 	u_elephaid = { classId = "elephaid", delta = { add = { allyHealShare = 0.1 } } },
 	u_trunkillery = { classId = "trunkillery", delta = { mul = { areaMult = 1.15 } } },
+	u_ele_phantom = { classId = "ele_phantom", delta = { add = { ambushBonus = 0.25 } } }, -- (iteration 9)
 	u_cooldowns = { delta = { mul = { cooldownMult = 0.9 } } },
 	u_stride = { delta = { mul = { moveSpeed = 1.06 } } },
 	u_glass_tusk = { delta = { mul = { maxHp = 0.85 }, add = { pveDamageMult = 0.2 } } },

@@ -42,6 +42,9 @@
 --   leap    (iteration 7) `backward` = away from the aim point; `revive` = revive progress
 --           share given to a downed squadmate next to the landing
 --   field   (iteration 7) `anchorBonus` = x damage when cast while dug in
+--   (iteration 9, team Classes) Ele-Phantom
+--   cloak   duration = cloak time, cloakSpeed = x move speed while cloaked; area > 0 (ascended)
+--           also cloaks squadmates within `area`. Rules / counters: Combat/Weapons `cloak`
 -- Ids are global and stable (saved in profiles): "<classId>_<slug>".
 --
 -- (iteration 6) Unlock gates: base L1, alternates L5 / L15, then ADVANCED: class level
@@ -92,6 +95,7 @@ local BASE_IDS: { [string]: string } = {
 	ele_vation = "ele_vation_long_shot",
 	elephaid = "elephaid_lifeline",
 	trunkillery = "trunkillery_dig_in",
+	ele_phantom = "ele_phantom_fade", -- (iteration 9, team Classes)
 }
 
 local ALTERNATES: { [string]: { AbilityDef } } = {
@@ -350,6 +354,31 @@ local ALTERNATES: { [string]: { AbilityDef } } = {
 			area = 12,
 			distance = 70,
 			duration = 2,
+		},
+	},
+	-- (iteration 9, team Classes) Ele-Phantom
+	ele_phantom = {
+		{
+			id = "ele_phantom_shadow_dash",
+			kind = "dash",
+			name = "Shadow Dash",
+			description = "Blink-dash through the crowd, slicing every mouse in the way.",
+			cooldown = 8,
+			damage = 28,
+			area = 5,
+			distance = 20,
+			duration = 0.3,
+		},
+		{
+			id = "ele_phantom_smoke_bomb",
+			kind = "field",
+			name = "Smoke Bomb",
+			description = "Pop a smoke cloud that slows mice by half for 4 s. Reveals cloaked rivals in it.",
+			cooldown = 11,
+			damage = 4,
+			area = 9,
+			distance = 25,
+			duration = 4,
 		},
 	},
 }
@@ -883,6 +912,55 @@ local ADVANCED: { [string]: { AbilityDef } } = {
 			distance = 80,
 			duration = 6,
 			anchorBonus = 1.35,
+		},
+	},
+	-- (iteration 9, team Classes) Ele-Phantom: L25, P3, P10, ascended
+	ele_phantom = {
+		{
+			id = "ele_phantom_night_veil",
+			kind = "cloak",
+			name = "Night Veil",
+			description = "A short, fast cloak: 4 s at +30% speed on a 10 s cooldown.",
+			cooldown = 10,
+			damage = 0,
+			area = 0,
+			duration = 4,
+			cloakSpeed = 1.3,
+		},
+		{
+			id = "ele_phantom_shadow_strike",
+			kind = "leap",
+			name = "Shadow Strike",
+			description = "Leap out of the dark onto the aim point and strike everything around the landing.",
+			cooldown = 9,
+			damage = 42,
+			area = 8,
+			distance = 26,
+			duration = 0.45,
+		},
+		{
+			id = "ele_phantom_hex_mark",
+			kind = "mark",
+			name = "Hex Mark",
+			description = "Hex a crowd; a moment later every hexed mouse bursts. Reveals cloaked rivals in it.",
+			cooldown = 10,
+			damage = 34,
+			area = 11,
+			distance = 34,
+			duration = 1.4,
+		},
+		{
+			id = "ele_phantom_phantom_herd",
+			kind = "cloak",
+			name = "Phantom Herd",
+			ascended = true,
+			description = "Ascended: you and every squadmate within 20 vanish for 6 s at +20% speed "
+				.. "(each one under the usual cloak rules).",
+			cooldown = 18,
+			damage = 0,
+			area = 20,
+			duration = 6,
+			cloakSpeed = 1.2,
 		},
 	},
 }

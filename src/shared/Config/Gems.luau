@@ -171,6 +171,13 @@ G.UNIQUES = {
 	u("u_ele_vation", "Hawk Eye", "As Ele Vation: rifle shots pierce 1 more mouse.", "ele_vation"),
 	u("u_elephaid", "Gentle Hands", "As Elephaid: +10% of your damage heals squadmates.", "elephaid"),
 	u("u_trunkillery", "Bunker Buster", "As Trunktillery: +15% area.", "trunkillery"),
+	-- (iteration 9, team Classes)
+	u(
+		"u_ele_phantom",
+		"Night Blade",
+		"As Ele-Phantom: +25% damage on your first hit out of cloak.",
+		"ele_phantom"
+	),
 	u("u_cooldowns", "Quick Wits", "Ability cooldowns -10%."),
 	u("u_stride", "Fleet Hooves", "+6% move speed."),
 	u("u_glass_tusk", "Glass Tusk", "-15% max HP, +20% damage to mice and bosses."),

@@ -628,8 +628,15 @@ end
 -- Called by World each step for each standing player.
 function Weapons.update(w: any, p: any, _dt: number, now: number)
 	local d: Derived = p.derived
-	Weapons.updateOrbit(w, p, d, now)
+	-- (iteration 9, team Classes) cloaked: orbiters rest, the weapon holds fire on plain mice
+	local cloaked = p.cloak ~= nil and Weapons.cloaked(p, now)
+	if not cloaked then
+		Weapons.updateOrbit(w, p, d, now)
+	end
 	if now >= p.weaponReadyAt then
+		if cloaked and not Weapons.ambushTarget(w, p, d) then
+			return
+		end
 		d = Weapons.stanceDerived(w, p, d, now) -- (iteration 7) Dig In / Steady Trunk
 		local fire = FIRE[p.weapon.kind]
 		p.firePvpScale = (d :: any).pvpScale -- sweeps hitting heroes during this fire
@@ -637,6 +644,9 @@ function Weapons.update(w: any, p: any, _dt: number, now: number)
 		p.firePvpScale = nil
 		if fired then
 			p.weaponReadyAt = now + d.cooldown
+			if cloaked then
+				Weapons.breakCloak(w, p, "attack") -- (iteration 9) the ambush shot is fired
+			end
 		end
 	end
 end
@@ -844,6 +854,7 @@ ABILITY.field = function(w, p, a, aimX, aimZ, now)
 		r = r,
 		ascended = if (a :: any).ascended then true else nil,
 	})
+	Weapons.revealCircle(w, p, x, z, r) -- (iteration 9) Tripwire Net & co. reveal cloaked rivals
 	w:spawnPlayerZone({
 		owner = p,
 		x = x,
@@ -1100,6 +1111,7 @@ ABILITY.mark = function(w, p, a, aimX, aimZ, now)
 		end
 	end
 	w:forEnemiesInCircle(x, z, r, add)
+	Weapons.revealCircle(w, p, x, z, r) -- (iteration 9) Spotter Flare & co. reveal cloaked rivals
 	foesInCircle(w, p, x, z, r, add)
 	w:emit({
 		t = "ability",
@@ -1245,11 +1257,22 @@ function Weapons.stanceDerived(_w: any, p: any, d: Derived, now: number): Derive
 			ps = (1 + Weapons.STEADY_PVP_MAX) / (1 + st)
 		end
 	end
+	-- (iteration 9, team Classes) Ambush: the attack out of cloak; heroes capped at fire time
+	local cl = p.cloak
+	if cl and now < cl.untilT then
+		local amb = n(p.stats.ambushBonus, 0)
+		if amb > 0 then
+			dm *= 1 + amb
+			if amb > Weapons.AMBUSH_PVP_MAX then
+				ps *= (1 + Weapons.AMBUSH_PVP_MAX) / (1 + amb)
+			end
+		end
+	end
 	if dm == 1 and rm == 1 and am == 1 then
 		return d
 	end
 	local c = p.stanceCache
-	if not c or c.src ~= d or c.dm ~= dm or c.rm ~= rm or c.am ~= am then
+	if not c or c.src ~= d or c.dm ~= dm or c.rm ~= rm or c.am ~= am or c.ps ~= ps then
 		local e: any = table.clone(d)
 		e.pvpScale = if ps < 1 then ps else nil
 		e.damage = d.damage * dm
@@ -1259,7 +1282,7 @@ function Weapons.stanceDerived(_w: any, p: any, d: Derived, now: number): Derive
 		if kind ~= "bolt" and kind ~= "spread" then
 			e.radius = d.radius * am -- arcs / AoE (a bolt's radius is the projectile's)
 		end
-		c = { src = d, dm = dm, rm = rm, am = am, d = e }
+		c = { src = d, dm = dm, rm = rm, am = am, ps = ps, d = e }
 		p.stanceCache = c
 	end
 	return c.d
@@ -1314,6 +1337,9 @@ function Weapons.updateStance(w: any, p: any, now: number)
 	local an = p.anchor
 	if an and now >= an.untilT then
 		Weapons.endAnchor(w, p, now)
+	end
+	if p.cloak then
+		Weapons.updateCloak(w, p, now) -- (iteration 9, team Classes)
 	end
 	local st = p.stats.steadyAim
 	if st and st > 0 then
@@ -1562,6 +1588,184 @@ ABILITY.anchor = function(w, p, a, _aimX, _aimZ, now, replay)
 	})
 end
 -- (end iteration 7, team Classes)
+
+-- (iteration 9, team Classes) Ele-Phantom: `cloak` -------------------------------------------
+-- State on the hero record: p.cloak = {untilT, speed, at, by}. Rules (docs/iter/9/PLAN.md §A):
+--   * rivals see / auto-target a cloaked hero only within CLOAK_SHIMMER studs (the shimmer):
+--     World.targetsFor, BotBrain foes, the CombatService Fx filter (World.cloakView).
+--     Mice, champions and bosses still target it. Area hits (AoE, lines) still land.
+--   * it breaks on attacking (the weapon fires), casting any ability, taking damage, going
+--     down, being outside the storm circle, being revealed (a rival `mark` / `field` whose
+--     area covers it: Spotter Flare, Tripwire Net, Mint Mark, Smoke Bomb, ...), or picking up
+--     an objective / Double or Nothing (World.setCarrying / World.setDoubleOrNothing)
+--   * it can't start (the cast is refused, no cooldown) while carrying an objective, in a
+--     Double-or-Nothing squad, outside the storm circle, or (PvP) with a standing rival hero
+--     within CLOAK_NO_RIVAL studs
+--   * while cloaked the auto-weapon holds fire on plain mice and fires at a rival hero, a
+--     boss or a champion in range: the AMBUSH (+ stats.ambushBonus x damage). An ability cast
+--     from cloak gets the same bonus on its instant hits (World.useAbility). Against heroes
+--     the bonus is capped at AMBUSH_PVP_MAX, fixed when the attack fires (pvpScale, as
+--     Steady Trunk); mice, champions and bosses take it in full
+--   * a cloak with area > 0 (ascended Phantom Herd) also cloaks squadmates within `area`
+--     (x areaMult) who may cloak; each one follows the rules above on their own
+-- Fx (never a position: rivals must not learn where it is; clients read the hero's own model):
+--   cloak         {t="ability", kind="cloak", id = cloaked hero, by = caster, dur, r = CLOAK_SHIMMER,
+--                  speed, ascended?}
+--   cloak_end     {t="ability", kind="cloak_end", id, reason, by?}  reason "expired" | "attack" |
+--                 "cast" | "damage" | "revealed" (by = revealer) | "storm" | "objective" | "down" | "recast"
+--   cloak_refused {t="ability", kind="cloak_refused", id, reason}  "objective" | "don" | "storm" | "rival"
+Weapons.CLOAK_SHIMMER = 18 -- rivals this close see the shimmer (and can target it)
+Weapons.CLOAK_NO_RIVAL = 12 -- no cloak with a standing rival hero this close
+Weapons.AMBUSH_PVP_MAX = 0.25 -- ambushBonus beyond this never adds damage to heroes
+Weapons.CLOAK_FX = table.freeze({ cloak = true, cloak_end = true, cloak_refused = true })
+
+-- Is hero p cloaked right now?
+function Weapons.cloaked(p: any, now: number): boolean
+	local c = p.cloak
+	return c ~= nil and now < c.untilT and not p.downed and not p.dead
+end
+
+-- Is hero h hidden from a viewer ({x, z, squad}: a hero record or a client) right now?
+function Weapons.hiddenFrom(h: any, viewer: any, now: number): boolean
+	if h.cloak == nil or viewer.squad == h.squad or not Weapons.cloaked(h, now) then
+		return false
+	end
+	local r = Weapons.CLOAK_SHIMMER
+	return (h.x - viewer.x) ^ 2 + (h.z - viewer.z) ^ 2 > r * r
+end
+
+-- Why hero p may not cloak now (nil = it may).
+function Weapons.cloakBlock(w: any, p: any, _now: number): string?
+	if p.carrying ~= nil then
+		return "objective"
+	end
+	local don = w.donSquads
+	if don and don[p.squad] then
+		return "don"
+	end
+	if p.outsideZone then
+		return "storm"
+	end
+	if w.pvp then
+		local r2 = Weapons.CLOAK_NO_RIVAL * Weapons.CLOAK_NO_RIVAL
+		for _, q in w.playerList or {} do
+			if q.squad ~= p.squad and standingRec(q) and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 <= r2 then
+				return "rival"
+			end
+		end
+	end
+	return nil
+end
+
+function Weapons.breakCloak(w: any, p: any, reason: string, by: number?)
+	if not p.cloak then
+		return
+	end
+	p.cloak = nil
+	p.stanceCache = nil
+	w:emit({ t = "ability", id = p.id, kind = "cloak_end", reason = reason, by = by })
+end
+
+-- Rival cloaks inside a circle cast by hero `by` are revealed (broken).
+function Weapons.revealCircle(w: any, by: any, x: number, z: number, r: number)
+	local rr = r + n(w.PLAYER_RADIUS, 2)
+	for _, q in w.playerList or {} do
+		if q.cloak and q.squad ~= by.squad and (q.x - x) ^ 2 + (q.z - z) ^ 2 <= rr * rr then
+			Weapons.breakCloak(w, q, "revealed", by.id)
+		end
+	end
+end
+
+-- Expiry, the storm, and an objective picked up mid-cloak (Weapons.updateStance).
+function Weapons.updateCloak(w: any, p: any, now: number)
+	local c = p.cloak
+	if not c then
+		return
+	end
+	local don = w.donSquads
+	if now >= c.untilT then
+		Weapons.breakCloak(w, p, "expired")
+	elseif p.outsideZone then
+		Weapons.breakCloak(w, p, "storm")
+	elseif p.carrying ~= nil or (don and don[p.squad]) then
+		Weapons.breakCloak(w, p, "objective")
+	end
+end
+
+-- The nearest auto-weapon target is worth breaking the cloak for: a rival hero (only
+-- visible ones are returned), a boss or a champion.
+function Weapons.ambushTarget(w: any, p: any, d: Derived): boolean
+	local t = nearestTargets(w, p, d.range + d.radius, 1)[1]
+	return t ~= nil and (t.isHero == true or t.isBoss == true or t.isChampion == true)
+end
+
+-- An ability cast from cloak: its instant hits get the ambush (heroes: capped), then the
+-- cloak breaks. Returns what Weapons.useAbility returned (a refused cast keeps the cloak).
+function Weapons.ambushCast(w: any, p: any, aimX: number, aimZ: number, now: number, a: AbilityDef): boolean
+	local amb = n(p.stats.ambushBonus, 0)
+	local saved = p.stats
+	if amb > 0 then
+		local s = table.clone(saved)
+		s.damageMult = n(s.damageMult, 1) * (1 + amb)
+		p.stats = s
+		if amb > Weapons.AMBUSH_PVP_MAX then
+			p.firePvpScale = (1 + Weapons.AMBUSH_PVP_MAX) / (1 + amb)
+		end
+	end
+	local ok = Weapons.useAbility(w, p, aimX, aimZ, now, a)
+	p.stats = saved
+	p.firePvpScale = nil
+	if ok then
+		Weapons.breakCloak(w, p, "cast")
+	end
+	return ok
+end
+
+local function startCloak(w: any, q: any, a: AbilityDef, now: number, by: any)
+	local dur = n(a.duration, 6)
+	local speed = math.max(1, n(a.cloakSpeed, 1))
+	q.cloak = { untilT = now + dur, speed = speed, at = now, by = by.id }
+	q.stanceCache = nil
+	w:emit({
+		t = "ability",
+		id = q.id,
+		kind = "cloak",
+		by = by.id,
+		dur = dur,
+		r = Weapons.CLOAK_SHIMMER,
+		speed = speed,
+		ascended = asc(a),
+	})
+end
+
+ABILITY.cloak = function(w, p, a, _aimX, _aimZ, now, replay)
+	if replay then
+		return -- an echo / Cataclysm repeat never re-cloaks
+	end
+	local why = Weapons.cloakBlock(w, p, now)
+	if why then
+		p.castRefused = true
+		w:emit({ t = "ability", id = p.id, kind = "cloak_refused", reason = why })
+		return
+	end
+	startCloak(w, p, a, now, p)
+	local area = n(a.area, 0)
+	if area > 0 then
+		local r = area * n(p.stats.areaMult, 1)
+		for _, q in w.playerList or {} do
+			if
+				q ~= p
+				and q.squad == p.squad
+				and standingRec(q)
+				and (q.x - p.x) ^ 2 + (q.z - p.z) ^ 2 <= r * r
+				and Weapons.cloakBlock(w, q, now) == nil
+			then
+				startCloak(w, q, a, now, p)
+			end
+		end
+	end
+end
+-- (end iteration 9, team Classes)
 
 function Weapons.abilityCooldown(stats: PlayerStats, a: AbilityDef): number
 	return math.max(0.5, n(a.cooldown, 8) * n(stats.cooldownMult, 1))

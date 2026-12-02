@@ -141,14 +141,38 @@ function FxFilter.relevant(fx: any, vx: number, vz: number, radius: number, view
 	return true
 end
 
+-- (iteration 9, team Classes) Ele-Phantom cloak: a rival must not learn where a cloaked
+-- hero is. `hide` = World.cloakView() ({[id] = {x, z, squad}}); an Fx whose `id` or
+-- `target` is a cloaked hero of another squad farther than CLOAK_SHIMMER from the viewer
+-- is dropped, except the position-free cloak Fx (CLOAK_KEEP). Own squad: always sent.
+FxFilter.CLOAK_SHIMMER = 18 -- = Combat/Weapons.CLOAK_SHIMMER (FxFilter stays dependency-free)
+FxFilter.CLOAK_KEEP = table.freeze({ cloak = true, cloak_end = true, cloak_refused = true })
+
+function FxFilter.hiddenFx(fx: any, vx: number, vz: number, hide: { [any]: any }, viewerSquad: any): boolean
+	if fx.t == "ability" and FxFilter.CLOAK_KEEP[fx.kind] then
+		return false
+	end
+	local r2 = FxFilter.CLOAK_SHIMMER * FxFilter.CLOAK_SHIMMER
+	for _, key in { fx.id, fx.target } do
+		local h = if key ~= nil then hide[key] else nil
+		if h and h.squad ~= viewerSquad and (h.x - vx) ^ 2 + (h.z - vz) ^ 2 > r2 then
+			return true
+		end
+	end
+	return false
+end
+
 -- The part of `batch` worth sending to a viewer at (vx, vz). Returns the same
 -- table when nothing was culled (no copy), or when the viewer position is unknown.
+-- (iteration 9) `hide` / `viewerSquad`: the cloak filter above (nil = off).
 function FxFilter.forViewer(
 	batch: { any },
 	vx: number?,
 	vz: number?,
 	radius: number?,
-	viewerId: number?
+	viewerId: number?,
+	hide: { [any]: any }?,
+	viewerSquad: any?
 ): { any }
 	if not finite(vx) or not finite(vz) then
 		return batch
@@ -157,6 +181,7 @@ function FxFilter.forViewer(
 	local out: { any }? = nil
 	for i, fx in batch do
 		local keep = FxFilter.relevant(fx, vx :: number, vz :: number, r, viewerId)
+			and not (hide and FxFilter.hiddenFx(fx, vx :: number, vz :: number, hide, viewerSquad))
 		if not keep and not out then
 			out = table.move(batch, 1, i - 1, 1, {})
 		elseif keep and out then

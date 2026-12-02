@@ -563,6 +563,8 @@ local function getAllies(w: any): { any }
 				lastHitBy = p.lastHitBy,
 				lastHitAt = p.lastHitAt,
 				hpFrac = if finite(p.hp) and finite(p.maxHp) and p.maxHp > 0 then p.hp / p.maxHp else nil, -- (iteration 7)
+				cloaked = p.cloaked == true or nil, -- (iteration 9, team Classes) BotBrain hides it beyond the shimmer
+				noAmbush = p.noAmbush == true or nil, -- (iteration 9) never an Ele-Phantom bot's cloak target
 			})
 		end
 	end
@@ -704,6 +706,7 @@ local function stepBots(dt: number)
 		b.model:SetAttribute("Protected", info.protected == true)
 		b.model:SetAttribute("Sprinting", info.sprinting == true)
 		b.model:SetAttribute("Anchored", info.anchored == true) -- (iteration 7) Dig In
+		b.model:SetAttribute("Cloaked", info.cloaked == true) -- (iteration 9, team Classes) cloak
 		b.model:SetAttribute("Hp", math.floor((info.hp or 0) + 0.5))
 		b.model:SetAttribute("MaxHp", math.floor((info.maxHp or 100) + 0.5))
 
@@ -728,6 +731,7 @@ local function stepBots(dt: number)
 					lastHitBy = info.lastHitBy,
 					lastHitAt = info.lastHitAt,
 					anchored = info.anchored == true, -- (iteration 7) Dig In
+					cloaked = info.cloaked == true, -- (iteration 9, team Classes) cloak
 				},
 				allies = allies,
 				enemies = enemies,

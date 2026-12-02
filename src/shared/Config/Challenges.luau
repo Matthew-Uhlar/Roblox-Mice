@@ -53,6 +53,7 @@ local CLASSES = {
 	{ "ele_vation", "Ele Vation" },
 	{ "elephaid", "Elephaid" },
 	{ "trunkillery", "Trunktillery" }, -- the display name (Classes.luau)
+	{ "ele_phantom", "Ele-Phantom" }, -- (iteration 9, team Classes): challenge 35
 }
 
 local list: { ChallengeDef } = {}
@@ -220,7 +221,7 @@ for _, def in rest do
 end
 
 C.LIST = list
-C.ALL_TITLE = "title_wheel_of_legends" -- for finishing all of them (34 since iteration 7)
+C.ALL_TITLE = "title_wheel_of_legends" -- for finishing all of them (35 since iteration 9)
 
 C.byId = {} :: { [string]: ChallengeDef }
 for _, def in list do

@@ -124,6 +124,7 @@ local LIMITS: { [string]: { number } } = {
 	-- (iteration 7, team Classes) class passives
 	steadyAim = { 0, 2 },
 	allyHealShare = { 0, 1 },
+	ambushBonus = { 0, 3 }, -- (iteration 9, team Classes) Ele-Phantom: Ambush
 }
 Stats.LIMITS = table.freeze(LIMITS)
 -- (iteration 7, team Classes) class baseStats fields that are not in DEFAULT (nil = off);
@@ -133,6 +134,7 @@ Stats.CLASS_PASSIVE_FIELDS = table.freeze({
 	allyHealShare = true, -- Elephaid: Bedside Manner
 	reviveSpeedMult = true, -- Elephaid: Bedside Manner (World revives)
 	unshakable = true, -- Trunkillery: Heavy Plating
+	ambushBonus = true, -- (iteration 9, team Classes) Ele-Phantom: Ambush
 }) :: { [string]: boolean }
 
 local WEAPON_LIMITS: { [string]: { number } } = {

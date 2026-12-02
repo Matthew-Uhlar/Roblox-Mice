@@ -43,6 +43,7 @@ local WEAPON: { [string]: StatDelta } = {
 	ele_vation = { add = { pierceBonus = 1 } },
 	elephaid = { add = { projectileBonus = 1 } },
 	trunkillery = { mul = { areaMult = 1.15 } },
+	ele_phantom = { mul = { areaMult = 1.15 } }, -- (iteration 9, team Classes)
 }
 
 -- Node 4: the class passive (Config/Classes passiveText) once more.
@@ -60,6 +61,8 @@ local PASSIVE: { [string]: StatDelta } = {
 	ele_vation = { add = { steadyAim = 0.3 } },
 	elephaid = { add = { allyHealShare = 0.15 } },
 	trunkillery = { add = { armor = 2 }, mul = { areaMult = 1.15 } },
+	-- (iteration 9, team Classes) Ambush again (heroes stay at Weapons.AMBUSH_PVP_MAX)
+	ele_phantom = { add = { ambushBonus = 0.6 }, mul = { moveSpeed = 1.06 } },
 }
 
 -- A delta at `f` strength (add x f; mul 1 + (m - 1) x f).
@@ -139,6 +142,7 @@ local WEAPON_TEXT: { [string]: string } = {
 	ele_vation = "rifle shots pierce 1 more mouse",
 	elephaid = "+1 spritz per shot",
 	trunkillery = "shells burst +15% wider",
+	ele_phantom = "tusk slashes +15% wider", -- (iteration 9, team Classes)
 }
 function AscensionNodes.describe(classId: string, n: number): string
 	local i = math.floor(n)

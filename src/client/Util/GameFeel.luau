@@ -172,6 +172,7 @@ GameFeel.CLASS_PITCH = table.freeze({
 	ele_vation = 0.4,
 	elephaid = 0.06,
 	trunkillery = -0.36,
+	ele_phantom = -0.2, -- (iteration 9, team Classes)
 } :: { [string]: number })
 
 export type CastSound = { key: string, pitch: number }

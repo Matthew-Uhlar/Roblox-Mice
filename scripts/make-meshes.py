@@ -113,12 +113,75 @@ def big_eyes(m: Model, x, y, z, r, iris, yaw=10.0, pupil=EYE, sclera=WHITE, dept
         c = np.array([s * x, y, z])
         fwd = R @ np.array([0, 0, -1.0])
         m.ball(sclera, c, [r, r * 1.12, r * depth], R, subdiv=2)
+        eye(m, c, [r, r * 1.12, r * depth], R)
         ci = c + fwd * r * depth * 0.62
         m.ball(iris, ci, [r * 0.62, r * 0.7, r * 0.42], R, subdiv=2)
         cp = ci + fwd * r * 0.2
         m.ball(pupil, cp, [r * 0.34, r * 0.4, r * 0.3], R, subdiv=1)
         m.ball(WHITE, cp + fwd * r * 0.2 + np.array([-s * r * 0.2, r * 0.25, 0]), r * 0.17, subdiv=1)
         m.ball(WHITE, cp + fwd * r * 0.18 + np.array([s * r * 0.18, -r * 0.2, 0]), r * 0.08, subdiv=0)
+
+
+# iteration 9 (team Mesh): separate face pieces driven by state (client
+# Visuals/Face): "lids" (cond blink: skin-coloured caps over the eyes with a
+# lash line), "browsAngry" (cond angry: brows slanted down to the middle) and
+# "browsHappy" (cond happy: raised arches); the hero also swaps its mouth
+# (mouth calm / mouthAngry / mouthHappy) and neutral brows (brows, cond calm).
+# Face pieces ride the piece the eyes sit on (`follow`: its bone, joint, rot
+# and anim channel are copied, so they move rigidly with it). The neutral face
+# stays in the base pieces, so an old template without them still works
+# (MeshModels / MeshSuit tolerate missing conditional pieces).
+FACE_CONDS = ("blink", "calm", "angry", "happy")
+
+
+def eye(m: Model, c, radii, R=None):
+    """Record an eye (centre, radii, rotation) for face_kit."""
+    if not hasattr(m, "eyes"):
+        m.eyes = []
+    m.eyes.append((np.asarray(c, dtype=float), np.asarray(radii, dtype=float), np.eye(3) if R is None else np.asarray(R)))
+
+
+def _follow_kw(m: Model, follow):
+    fp = next((pc for pc in m.pieces if pc["name"] == follow), None)
+    kw = dict(bone=follow)
+    if fp is not None:
+        kw.update(joint=fp["joint"], anim=fp["anim"], rot=fp["rot"])
+    return kw
+
+
+def face_kit(m: Model, skin, brow=None, follow="body", eyes=None, lift=1.25, thick=0.17, bz=0.85):
+    """Blink lids + angry / happy brows over the recorded eyes."""
+    eyes = list(eyes if eyes is not None else getattr(m, "eyes", []))
+    if not eyes:
+        raise ValueError(f"{m.name}: face_kit without eyes")
+    brow = brow or lerp_c(skin, rgb(30, 24, 34), 0.6)
+    lash = lerp_c(skin, rgb(20, 16, 24), 0.75)
+    lid = lerp_c(skin, rgb(20, 16, 24), 0.12)
+    kw = _follow_kw(m, follow)
+    if kw.get("joint") is None:
+        kw["joint"] = np.mean([e[0] for e in eyes], axis=0)
+    angry = m.group(brow, min_tris=40, piece="browsAngry")
+    happy = m.group(brow, min_tris=40, piece="browsHappy")
+    for c, rr, R in eyes:
+        fwd = R @ np.array([0, 0, -1.0])
+        up = R @ np.array([0, 1.0, 0])
+        # (deep enough to swallow the iris / pupil / glints in front of the sclera)
+        m.ball(lid, c + fwd * rr[2] * 0.1, rr * [1.16, 1.14, 1.9], R, subdiv=1, piece="lids")
+        m.ball(lash, c + fwd * rr[2] * 1.92 - up * rr[1] * 0.05, [rr[0] * 1.0, rr[1] * 0.13, rr[2] * 0.22], R, subdiv=0, piece="lids")
+        sides = [(-np.sign(c[0]), 0.0)] if abs(c[0]) > 1e-3 else [(-1.0, rr[0] * 0.95), (1.0, rr[0] * 0.95)]
+        for tc_x, off in sides:
+            tc = np.array([tc_x, 0, 0])  # toward the face's middle
+            base = c + up * rr[1] * lift + fwd * rr[2] * bz - tc * off
+            inner = base + tc * rr[0] * 0.85
+            outer = base - tc * rr[0] * 0.95
+            t = max(rr[0], rr[1]) * thick
+            angry.add(capsule(inner - up * rr[1] * 0.42 + fwd * rr[2] * 0.15, outer + up * rr[1] * 0.28, t))
+            mid = (inner + outer) / 2 + up * rr[1] * 0.62
+            happy.add(tube([outer + up * rr[1] * 0.2, mid, inner + up * rr[1] * 0.2], [t * 0.9, t, t * 0.9]))
+    m.piece("lids", None, cond="blink", **kw)
+    m.piece("browsAngry", None, cond="angry", **kw)
+    m.piece("browsHappy", None, cond="happy", **kw)
+    return m
 
 
 def cheese_wedge(c, size, yaw=0.0, holes=True):
@@ -521,6 +584,10 @@ def b_giant_tree():
                 anim=anim("roll", 0.14, 2.0, 0 if s > 0 else math.pi))
     m.piece("extra", rgn(plane((0, -1, 0), -2.0)), joint=(0, 2.3, 0.1), colors=[rgb(64, 132, 52), rgb(110, 180, 72), acorn, capc], anim=anim("sway", 0.07, 1.2))
     m.piece("eyes", sphere((0, 1.71, -0.6), 0.5), joint=(0, 1.71, -0.6), colors=[glow], neon=True, anim=anim("pulse", 0.25, 3))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    eye(m, (-0.27, 1.71, -0.56), [0.19, 0.17, 0.12])
+    eye(m, (0.27, 1.71, -0.56), [0.19, 0.17, 0.12])
+    face_kit(m, bark, brow=rgb(40, 28, 20), lift=1.35, bz=1.6, thick=0.24)
     return m
 
 
@@ -579,6 +646,8 @@ def b_froggus():
         m.piece("legFL" if s < 0 else "legFR", box((min(s * 0.3, s * 1.2), -1, -1.4), (max(s * 0.3, s * 1.2), 0.75, -0.5)), joint=(s * 0.6, 0.7, -0.6),
                 colors=[g, lerp_c(g, rgb(255, 240, 150), 0.25)], anim=anim("swing", 0.3, 3.0, 0 if s > 0 else math.pi))
     m.piece("crown", sphere((0, 2.0, -0.12), 0.32), joint=(0, 1.95, -0.1), colors=[GOLD, rgb(230, 50, 70)], anim=anim("bob", 0.04, 3.0))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, g, lift=1.0, bz=0.4, thick=0.2)
     return m
 
 
@@ -654,6 +723,8 @@ def b_serpent_sisters():
         s = -1 if i == 0 else 1
         m.piece("headL" if s < 0 else "headR", rgn(sphere(top + [0, 0, -0.05], 0.48), plane((0, -1, 0), -1.0)), joint=(s * 0.8, 1.0, -0.3),
                 anim=anim("sway", 0.16, 1.6, 1.0 + i * 2.1))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, teal, follow="head")
     return m
 
 
@@ -739,6 +810,10 @@ def b_my_grandma():
     m.piece("armR", rgn(plane((-1, 0, 0), -0.62), plane((0, -1, 0), -1.75)), joint=(0.55, 1.75, 0), anim=anim("swing", 0.35, 2.5))
     m.piece("armL", rgn(plane((1, 0, 0), -0.7), plane((0, -1, 0), -1.15)), joint=(-0.55, 1.7, 0), anim=anim("roll", 0.1, 1.7))
     m.piece("head", rgn(sphere(head, 0.75), plane((0, -1, 0), -1.85)), joint=(0, 1.8, -0.05), anim=anim("sway", 0.1, 1.1))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    for s in (-1, 1):
+        eye(m, head + [s * 0.17, 0.04, -0.44], [0.06, 0.07, 0.045], rot(0, -s * 10, 0))
+    face_kit(m, skin, brow=hair, follow="head", lift=1.9, thick=0.3)
     return m
 
 
@@ -810,6 +885,8 @@ def b_floating_witch():
     rim.add(cyl(wc + [0, 0, -0.06], 0.1, 0.17, Rw, round_=0.03))
     # iter7 pieces: the spell wheel spins about its axle (Z)
     m.piece("wheel", rgn(sphere(wc, 1.25), plane((0, 0, -1), -(wc[2] - 0.2))), joint=wc, rot=[90, 0, 0], colors=cols + [rgb(255, 210, 80)], anim=anim("spin", 1.3, 1))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, skin, brow=black)
     return m
 
 
@@ -892,6 +969,8 @@ def b_corndog_bunny():
         m.piece("earL" if s < 0 else "earR", rgn(sphere(base + [-s * 0.1, 0.75, 0], 0.7), plane((0, -1, 0), -(base[1] + 0.08)), plane((s, 0, 0), 0.45)), joint=base, colors=[fur, rgb(255, 170, 185)],
                 anim=anim("roll", 0.15, 2.0, 0 if s > 0 else 1.3))
     m.piece("armR", rgn(plane((-1, 0, 0), -0.55), plane((0, -1, 0), -1.45)), joint=(0.55, 1.45, 0), colors=[fur], anim=anim("swing", 0.25, 2.2))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, fur, brow=rgb(200, 180, 170))
     return m
 
 
@@ -960,6 +1039,9 @@ def b_spider_machine():
             feet.add(cone(foot + [0, 0.25, 0], foot, 0.09, 0.03))
     # iter7 pieces: eight legs in a tripod gait, the laser eye is Neon
     m.piece("eye", sphere((0, 1.55, -1.12), 0.3), joint=(0, 1.55, -1.1), colors=[rgb(255, 50, 40)], neon=True, anim=anim("pulse", 0.3, 6))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    eye(m, (0, 1.55, -1.08), [0.28, 0.27, 0.2])
+    face_kit(m, steel, brow=dark, lift=1.15, thick=0.22)
     return m
 
 
@@ -1024,6 +1106,8 @@ def b_green_gorilla():
     for s in (-1, 1):
         m.piece("armL" if s < 0 else "armR", rgn(plane((-s, 0, 0), -0.88), plane((0, 1, 0), 1.95)), joint=(s * 0.8, 1.85, -0.05),
                 anim=anim("swing", 0.25, 2.2, 0 if s > 0 else math.pi))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, skin, brow=rgb(30, 40, 30), lift=1.9, bz=1.6, thick=0.3)
     return m
 
 
@@ -1079,6 +1163,10 @@ def b_paper_dinosaur():
         m.piece("legFL" if s < 0 else "legFR", rgn(plane((-s, 0, 0), -0.12), plane((0, 1, 0), 1.75)), joint=(s * 0.42, 1.3, 0.3), colors=[fold, WHITE],
                 anim=anim("swing", 0.35, 2.4, 0 if s > 0 else math.pi))
     m.piece("tail", plane((0, 0, -1), -0.85), joint=(0, 1.45, 0.8), colors=[paper, red], anim=anim("sway", 0.15, 1.4))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    for s in (-1, 1):
+        eye(m, hd + [s * 0.26, 0.1, -0.15], [0.06, 0.09, 0.09], rot(0, -s * 80, 0))
+    face_kit(m, paper, brow=red, thick=0.3)
     return m
 
 
@@ -1140,6 +1228,10 @@ def b_hematite_snake():
     # iter7 pieces: the head sways, the magnet hovers
     m.piece("extra", sphere(mc + [0, -0.1, 0], 0.6), joint=mc, anim=anim("bob", 0.08, 2.0))
     m.piece("head", sphere(hd, 0.62), joint=path[-1], anim=anim("sway", 0.15, 1.2))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    for s in (-1, 1):
+        eye(m, hd + [s * 0.18, 0.1, -0.22], [0.08, 0.06, 0.09], rot(0, -s * 30, 0))
+    face_kit(m, iron, brow=red, follow="head", thick=0.3)
     return m
 
 
@@ -1204,6 +1296,8 @@ def b_ice_dragon():
         for zz, fb in ((-0.35, "F"), (0.75, "B")):
             m.piece("leg" + fb + ("L" if s < 0 else "R"), box((min(s * 0.1, s * BIG), -1, zz - 0.4), (max(s * 0.1, s * BIG), 0.72, zz + 0.4)), joint=(s * 0.42, 0.9, zz),
                     anim=anim("swing", 0.3, 2.6, (0 if (s > 0) == (fb == "F") else math.pi)))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, ice)
     return m
 
 
@@ -1278,6 +1372,10 @@ def b_void_cat():
     # iter7 pieces: the tail sways, the little moon orbits
     m.piece("tail", tube(tp[1:], 0.26), joint=(0.2, 0.25, 0.85), anim=anim("sway", 0.18, 1.4))
     m.piece("extra", sphere(mc, 0.45), joint=(0, 2.5, 0.15), anim=anim("spin", 0.6, 1))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    for s in (-1, 1):
+        eye(m, head + [s * 0.22, 0.05, -0.42], [0.14, 0.12, 0.08], rot(0, -s * 20, 0))
+    face_kit(m, void, brow=neb)
     return m
 
 
@@ -1346,6 +1444,8 @@ def b_zoomzola():
         m.piece("legFL" if s < 0 else "legFR", box((min(s * 0.05, s * 0.8), -1, -0.8), (max(s * 0.05, s * 0.8), 0.75, 0.8)), joint=(s * 0.28, 0.65, 0.0),
                 colors=[rgb(245, 220, 180), rgb(240, 60, 60), WHITE], anim=anim("swing", 0.9, 10.0, 0 if s > 0 else math.pi))
     m.piece("wheel", sphere(wc, 1.3), joint=wc, rot=[0, 0, 90], colors=[cheese, rind, vein], anim=anim("spin", -6.0, 1))
+    # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
+    face_kit(m, cheese, brow=vein)
     return m
 
 
@@ -1754,11 +1854,13 @@ def h_elephant():
         e = np.array([side * 0.82, 5.6, -4.72])
         fwd = R @ np.array([0, 0, -1.0])
         m.ball(WHITE, e, [0.48, 0.6, 0.25], R, subdiv=2)
+        eye(m, e, [0.48, 0.6, 0.25], R)
         m.ball(rgb(30, 28, 40), e + fwd * 0.12 + [0, -0.06, 0], [0.33, 0.44, 0.18], R, subdiv=2)
         m.ball(WHITE, e + fwd * 0.3 + [side * -0.14, 0.18, 0], 0.14, subdiv=1)
         m.ball(WHITE, e + fwd * 0.3 + [side * 0.12, -0.2, 0], 0.065, subdiv=0)
         m.ball(ear_in, (side * 1.45, 4.75, -4.25), [0.4, 0.2, 0.12], rot(0, side * -30, 0), subdiv=1)
-    brow = m.group(dark, min_tris=100)
+    # iteration 9: the neutral brows are their own piece (hidden while angry / happy)
+    brow = m.group(dark, min_tris=80, piece="brows")
     brow.add(sym(ell((0.85, 6.45, -4.35), (0.6, 0.15, 0.25), rot(0, 0, -10))))
     tk = m.group(tusk, min_tris=200)
     for side in (-1, 1):
@@ -1778,6 +1880,29 @@ def h_elephant():
     m.piece("tail", plane((0, 0, -1), -3.2), joint=(0, 3.45, 3.3), parent="body")
     m.piece("head", rgn(plane((0, 0, 1), -2.0), plane((0, -1, 0), -3.0)), joint=(0, 4.6, -2.3), parent="body")
     m.piece("body", joint=(0, 3.45, 0.4))
+    # iteration 9 face pieces (client Visuals/Face): blink lids, angry / happy
+    # brows, and a mouth per mood on the cheeks either side of the trunk
+    face_kit(m, skin, brow=rgb(66, 66, 80), follow="head", lift=1.28, bz=-0.4, thick=0.2)
+    kw = _follow_kw(m, "head")
+    m.piece("brows", None, cond="calm", **kw)
+
+    def cheek(x, y, out=0.07):  # a point on the cheek surface (BotModel cheeks ellipsoid)
+        q = (x / 1.85) ** 2 + ((y - 4.55) / 1.15) ** 2
+        return np.array([x, y, -3.45 - 1.2 * math.sqrt(max(0.05, 1 - q)) - out])
+
+    lip = rgb(70, 60, 72)
+    for name, cond, col, ys in (
+        ("mouth", "calm", lip, (3.86, 3.7, 3.66)),
+        ("mouthAngry", "angry", lip, (3.58, 3.74, 3.8)),
+        ("mouthHappy", "happy", lip, (4.0, 3.62, 3.56)),
+    ):
+        g = m.group(col, min_tris=70, piece=name)
+        for sd in (-1, 1):
+            g.add(tube([cheek(sd * 1.3, ys[0], 0.1), cheek(sd * 1.0, ys[1], 0.12), cheek(sd * 0.66, ys[2], 0.12)], [0.07, 0.085, 0.08]))
+        if cond == "happy":
+            tongue = m.group(rgb(236, 120, 140), min_tris=60, piece=name)
+            tongue.add(sym(ell(cheek(0.95, 3.62, 0.04), (0.24, 0.13, 0.08), rot(0, -25, 0))))
+        m.piece(name, None, cond=cond, **kw)
     return m
 
 
@@ -2332,6 +2457,145 @@ def l_mesa():  # ruins: a crumbling arch on a rock shelf
 
 # ---------------------------------------------------------------------------
 # CLI
+
+
+# ---------------------------------------------------------------------------
+# iteration 9 (team Mesh): ground detail (client GroundMeshes, tinted per biome),
+# the Rind Gate portal / extraction gate, the Cheese Vault heist objective and
+# Ele-Phantom's weapon.
+
+BUDGET_GD = 260
+
+
+def gd(name):
+    return model("gd_" + name, BUDGET_GD, "detail")
+
+
+@gd("grass_tuft")
+def g_grass_tuft():  # a clump of curved blades (one colour: the biome tint)
+    m = Model("gd_grass_tuft", BUDGET_GD, radius=1.0)
+    g = m.group(rgb(110, 182, 70), min_tris=220)
+    rng = _rng(7)
+    for i in range(7):
+        a = i / 7 * 2 * math.pi + rng.uniform(0, 0.6)
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        h = 0.9 + rng.uniform(0, 0.5)
+        base = d * rng.uniform(0.05, 0.3)
+        g.add(tube([base, base + d * 0.2 + [0, h * 0.55, 0], base + d * 0.5 + [0, h, 0]], [0.09, 0.06, 0.015]))
+    return m
+
+
+@gd("pebbles")
+def g_pebbles():  # three flat river stones
+    m = Model("gd_pebbles", BUDGET_GD, radius=1.0)
+    g = m.group(rgb(150, 146, 140), min_tris=220)
+    for c, r, y in (((0, 0.14, 0), (0.42, 0.2, 0.34), 20), ((0.5, 0.1, 0.32), (0.26, 0.13, 0.22), -30), ((-0.42, 0.08, 0.28), (0.2, 0.1, 0.18), 60)):
+        g.add(ell(c, r, rot(0, y, 4)))
+    g.inter(plane((0, -1, 0), 0.0))
+    return m
+
+
+@gd("cheese_crumbs")
+def g_cheese_crumbs():  # little cheese wedges and crumbs
+    m = Model("gd_cheese_crumbs", BUDGET_GD, radius=1.0)
+    g = m.group(CHEESE, min_tris=220)
+    g.add(rbox((0, 0.2, 0), (0.34, 0.2, 0.26), r=0.05, R=rot(0, 25, 0)))
+    g.inter(plane(np.array([0.0, 1.0, -0.6]) / math.sqrt(1.36), 0.3), k=0.03)
+    cr = m.group(CHEESE, min_tris=30)
+    for c, r in (((0.5, 0.08, 0.3), 0.11), ((-0.45, 0.07, 0.2), 0.09), ((0.15, 0.06, -0.5), 0.08), ((-0.3, 0.06, -0.35), 0.07)):
+        cr.add(sphere(c, r))
+    return m
+
+
+PORTAL_R = 6.0  # ArenaBuilder.PORTAL_RADIUS (the server's Neon pool, seams and tips stay)
+
+
+def _rind_ring(m, rind, cheese):
+    ring = m.group(rind, min_tris=900)
+    for i in range(16):
+        a = (i + 0.5) / 16 * 2 * math.pi
+        c = (math.cos(a) * PORTAL_R, 0.4, math.sin(a) * PORTAL_R)
+        ring.add(rbox(c, (1.0, 0.42, 0.66), r=0.18, R=rot(0, -math.degrees(a), 0)))
+    pil = m.group(cheese, min_tris=700)
+    for i in range(6):
+        a = i / 6 * 2 * math.pi
+        x, z = math.cos(a) * (PORTAL_R + 1), math.sin(a) * (PORTAL_R + 1)
+        pil.add(cone((x, 0, z), (x, 4.45, z), 0.72, 0.42))
+        pil.sub(sphere((x + math.cos(a) * 0.5, 2.2, z + math.sin(a) * 0.5), 0.22), k=0.05)
+        pil.add(cyl((x, 4.5, z), 0.25, 0.55, round_=0.08), k=0.08)
+    return ring, pil
+
+
+@prop("obj_portal", kind="objective")
+def o_portal():  # the Rind Gate: rind stones round the pool, cheese pillars cupping the Neon tips
+    m = Model("obj_portal", BUDGET_PROP, radius=PORTAL_R)
+    _rind_ring(m, rgb(214, 150, 60), rgb(255, 201, 60))
+    return m
+
+
+@prop("obj_extract_gate", kind="objective")
+def o_extract_gate():  # the Rind Gate in the extraction window: a rind arch with a raised portcullis
+    m = Model("obj_extract_gate", BUDGET_PROP, radius=PORTAL_R)
+    rind, cheese = rgb(214, 150, 60), rgb(255, 201, 60)
+    _rind_ring(m, rind, cheese)
+    t = m.group(STONE, min_tris=500)
+    for sx in (-1, 1):
+        x = sx * (PORTAL_R + 1.6)
+        t.add(rbox((x, 4.0, 0), (0.9, 4.0, 0.9), r=0.25))
+        t.add(cone((x, 8.0, 0), (x, 9.6, 0), 1.15, 0.1), k=0.1)
+    arch = m.group(rind, min_tris=500)
+    arch.add(torus((0, 7.2, 0), PORTAL_R + 1.6, 0.55, rot(90, 0, 0)))
+    arch.inter(plane((0, -1, 0), -7.2))
+    pc = m.group(METAL_D, min_tris=300)
+    for i in range(-3, 4):
+        pc.add(cone((i * 1.6, 13.4 - abs(i) * 0.5, 0), (i * 1.6, 9.6, 0), 0.2, 0.05))
+    pc.add(cyl((0, 10.6, 0), 10.2, 0.18, rot(0, 0, 90), round_=0.04))
+    fl = m.group(CHEESE, min_tris=200)
+    fl.add(rbox((0, 13.5, 0), (1.3, 0.75, 0.06), r=0.05))
+    m.group(METAL_D, min_tris=60).add(cyl((0, 13.0, 0.0), 2.6, 0.06))
+    return m
+
+
+@prop("obj_cheese_vault", kind="objective")
+def o_cheese_vault():  # Cheese Vault heist: a stone bunker with a round gold vault door, cheese hoard
+    m = Model("obj_cheese_vault", BUDGET_PROP, radius=4.0)
+    s = m.group(rgb(96, 100, 112), min_tris=500)
+    s.add(rbox((0, 2.7, 0.6), (3.5, 2.7, 1.5), r=0.3))
+    s.add(rbox((0, 5.6, 0.6), (3.8, 0.3, 1.8), r=0.12), k=0.05)
+    s.sub(cyl((0, 2.8, -0.9), 0.5, 2.55, rot(90, 0, 0)), k=0.05)  # door recess (the Neon ring shows round the door)
+    d = m.group(METAL, min_tris=400)
+    d.add(cyl((0, 2.8, -0.85), 0.42, 2.25, rot(90, 0, 0), round_=0.1))
+    d.add(cyl((0, 2.8, -1.1), 0.25, 0.5, rot(90, 0, 0), round_=0.05), k=0.05)
+    g = m.group(GOLD, min_tris=400)
+    g.add(torus((0, 2.8, -1.06), 2.3, 0.12, rot(90, 0, 0)))
+    for i in range(3):
+        g.add(rbox((0, 2.8, -1.28), (1.45, 0.1, 0.08), r=0.04, R=rot(0, 0, i * 60)))
+    for i in range(8):
+        a = i / 8 * 2 * math.pi
+        g.add(sphere((math.cos(a) * 1.85, 2.8 + math.sin(a) * 1.85, -1.08), 0.15))
+    ch = m.group(CHEESE, min_tris=400)
+    rd = m.group(rgb(214, 150, 60), min_tris=200)
+    for sx in (-1, 1):
+        ch.add(cyl((sx * 4.6, 0.6, -0.4), 1.2, 1.1, round_=0.15))
+        rd.add(cyl((sx * 4.6, 1.8, -0.4), 1.2, 1.0, round_=0.15))
+    apply(ch, cheese_wedge((2.6, 0.35, -1.9), (1.0, 0.7, 0.8), yaw=30))
+    return m
+
+
+@wpn("ele_phantom")
+def w_ele_phantom():  # spectral crescent dagger: dark grip, violet blade, a Neon ghost edge
+    m = Model("wpn_ele_phantom", BUDGET_WEAPON, radius=1.0)
+    m.group(rgb(40, 34, 52), min_tris=80).add(cyl((0, 0.15, 0), 0.6, 0.085, round_=0.03))
+    g = m.group(rgb(150, 150, 170), min_tris=140)
+    g.add(sphere((0, -0.2, 0), 0.09))
+    g.add(rbox((0, 0.48, 0), (0.34, 0.05, 0.08), r=0.03))
+    b = m.group(rgb(120, 80, 190), min_tris=260)
+    b.add(tube([(0, 0.5, 0), (0.12, 1.1, 0), (0.06, 1.7, 0), (-0.2, 2.15, 0)], [0.17, 0.14, 0.09, 0.015]))
+    b.inter(rbox((0, 1.3, 0), (0.6, 1.0, 0.035), r=0.01))
+    e = m.group(rgb(200, 170, 255), min_tris=120, piece="glow")
+    e.add(tube([(0.22, 0.6, 0), (0.3, 1.15, 0), (0.2, 1.72, 0), (-0.16, 2.12, 0)], [0.035, 0.035, 0.03, 0.012]))
+    m.piece("glow", None, neon=True)
+    return m
 
 
 def main():

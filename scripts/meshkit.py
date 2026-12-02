@@ -735,11 +735,12 @@ class Built:
 # tiny software renderer for preview sheets (no GPU needed)
 
 
-def render(built: Built, size=360, yaw=-28.0, pitch=20.0, bg=(238, 240, 245), ss=2, explode=0.0):
+def render(built: Built, size=360, yaw=-28.0, pitch=20.0, bg=(238, 240, 245), ss=2, explode=0.0, show=None):
     """Return a PIL image of the model, three-quarter front view, Lambert +
     ambient + rim light, smooth normals, z-buffered. `explode` > 0 pushes the
     animation pieces apart (from their joints, away from the body) to check the
-    piece split."""
+    piece split. iter9: `show(piece) -> bool` filters pieces (face expressions:
+    by default only the unconditional and "calm" pieces are drawn)."""
     W = size * ss
     V, N, F = built.V, built.N, built.F
     if explode > 0:
@@ -781,7 +782,13 @@ def render(built: Built, size=360, yaw=-28.0, pitch=20.0, bg=(238, 240, 245), ss
     img[:] = np.array(bg) / 255.0
     # soft ground shadow ellipse
     zbuf = np.full((W, W), np.inf)
-    tri = F
+    if show is None:
+        def show(pc):
+            return pc.get("cond") in (None, "calm", "elite")
+    keep = np.zeros(len(built.pieces) + len(built.model.pieces) + 2, dtype=bool)
+    for pc in built.pieces:
+        keep[pc["index"]] = bool(show(pc))
+    tri = F[keep[built.P[F[:, 0]]]]
     order = np.argsort(-depth[tri].mean(1))
     for t in order:
         i0, i1, i2 = tri[t]

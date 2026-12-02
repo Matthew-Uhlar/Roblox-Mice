@@ -60,6 +60,7 @@ end
 local Spec = visualModule("Spec")
 local ArenaHeight = visualModule("ArenaHeight") -- iter4: plateaus lift what we draw
 local Rig = visualModule("Rig")
+local Face = visualModule("Face") -- iteration 9: boss expressions (blink / angry / happy)
 local function fallbackSpecs(def: any, boss: boolean): { any }
 	local r = math.max(0.4, tonumber(if type(def) == "table" then def.radius else nil) or 1.2)
 	local c = Color3.fromRGB(139, 107, 78)
@@ -249,6 +250,7 @@ type Enemy = {
 	enrageGlow: boolean,
 	lastHl: number,
 	shrinkSlot: boolean,
+	happyUntil: number, -- iteration 9: boss face happy (it just hit a hero)
 }
 
 local folder: Folder? = nil
@@ -615,7 +617,8 @@ local function buildBoss(key: string, def: any, id: string?, scale: number?): Vi
 	local teleSet = if full and Rig and Rig.BOSS_TELE then Rig.BOSS_TELE[sid] else nil
 	if full and teleSet then
 		for _, sp in full.specs do
-			sp.tele = if sp.mesh then teleSet[sp.mesh] else nil
+			-- (iteration 9: face pieces follow the piece they ride)
+			sp.tele = if sp.mesh then teleSet[sp.mesh] or (sp.follow and teleSet[sp.follow]) else nil
 		end
 	end
 	if not full then
@@ -722,6 +725,11 @@ local function acquireVisual(e: Enemy): Visual?
 		if e.isBoss and Rig.BOSS_VARIANTS then
 			e.pose.variant = Rig.BOSS_VARIANTS[e.bossId or ""] or "slam"
 		end
+		-- iteration 9: per-type mouse deaths (Rig.DEATH)
+		if v.kind == "mouse" then
+			local _, _, mid = resolveKind(e.kind)
+			e.pose.deathKind = mid
+		end
 	end
 	return v
 end
@@ -823,6 +831,7 @@ local function newEnemy(id: number, kind: number): Enemy
 		enrageGlow = false,
 		lastHl = -1,
 		shrinkSlot = false,
+		happyUntil = 0,
 	}
 end
 
@@ -1177,6 +1186,9 @@ local function render(dt: number)
 
 		local v = e.visual
 		local deathTime = DEATH_TIME[if v then v.kind else "mouse"] or 0.45
+		if v and v.kind == "mouse" and e.pose and Rig and Rig.deathTime then
+			deathTime = Rig.deathTime(e.pose.deathKind) or deathTime -- iteration 9
+		end
 		if e.fading then
 			e.fadeT += dt
 			if e.fadeT >= (if e.dying then deathTime else FADE_TIME) then
@@ -1207,6 +1219,9 @@ local function render(dt: number)
 				tier = 2
 			end
 			if tier ~= e.tier then
+				if ps and e.tier ~= 0 and Rig.blendIn then
+					Rig.blendIn(ps) -- iteration 9: no pop on an LOD detail change
+				end
 				e.tier = tier
 				local lodSet = v.lod
 				if tier == 3 and lodSet and v.active ~= lodSet then
@@ -1295,6 +1310,9 @@ local function render(dt: number)
 			local root = base
 			if ps and tier ~= 3 then
 				local rp = Rig.rootPose(v.style, ps, k * (if v.kind == "boss" then 1.6 else 1))
+				if Rig.easeRoot then
+					rp = Rig.easeRoot(ps, rp, dt) -- iteration 9: eased transitions
+				end
 				if rp ~= IDENT then
 					root = base * rp
 				end
@@ -1325,6 +1343,9 @@ local function render(dt: number)
 			local detail = if tier == 1 and not LOW then 1 else 2
 			if rig and ps and tier ~= 3 then
 				Rig.pose(v.style, ps, v.D, k, detail)
+				if Rig.ease then
+					Rig.ease(ps, v.D, dt) -- iteration 9: eased transitions
+				end
 				Rig.solve(rig, root, v.D, v.A)
 			end
 			local t = (ps and ps.t) or (now + e.phase)
@@ -1356,6 +1377,18 @@ local function render(dt: number)
 				restoreSizes(v)
 			end
 			local rootInv = if shrink < 1 and e.shrinkSlot then root:Inverse() else nil
+			-- iteration 9: boss face (Visuals/Face): idle blinks, angry while
+			-- winding up / striking / roaring / enraged, happy after a hit, eyes
+			-- shut when dying
+			local faceBlink, faceMood = false, "calm"
+			if Face and set.mesh and v.isBoss and ps then
+				faceBlink = e.dying or Face.blink(ps.t, e.phase)
+				if ps.windup > 0 or ps.strike > 0 or ps.roar > 0 or e.enrageGlow then
+					faceMood = "angry"
+				elseif now < e.happyUntil then
+					faceMood = "happy"
+				end
+			end
 			local specs = set.specs
 			local animated = set.animated
 			for i, p in set.parts do
@@ -1364,6 +1397,8 @@ local function render(dt: number)
 				moveParts[count] = p
 				local cf: CFrame
 				if sp.cond == "elite" and not elite then
+					cf = PARK
+				elseif sp.face and not (Face and Face.shows(sp.face, faceBlink, faceMood)) then
 					cf = PARK
 				elseif sp.ground then
 					-- iter3 (T-26): contact shadows / rings stay flat under a tipping body
@@ -1473,11 +1508,36 @@ function HordeRenderer.kill(id: number?)
 end
 
 -- Attack lunge (a mouse that just bit a hero; `hurt` Fx `by`).
+-- iteration 9: a boss that lands a hit looks pleased with itself (face happy).
 function HordeRenderer.lunge(id: number?)
 	local e = if id then enemies[id] else nil
 	local ps = e and e.pose
+	if e and e.isBoss then
+		e.happyUntil = os.clock() + 1.4
+	end
 	if ps and not (e :: Enemy).fading and ps.lunge <= 0 then
 		ps.lunge = 0.001
+	end
+end
+
+-- iteration 9: a hit on enemy `id` from world point (fromX, fromZ) (the `hit`
+-- Fx: the attacking hero): the flinch leans away from that side.
+function HordeRenderer.hitFrom(id: number?, fromX: number?, fromZ: number?)
+	local e = if id then enemies[id] else nil
+	local ps = e and e.pose
+	if not e or not ps or e.fading or not Rig or not Rig.hitFrom then
+		return
+	end
+	if fromX == nil or fromZ == nil then
+		Rig.hitFrom(ps, nil, nil)
+	else
+		-- world -> the enemy's frame (CFrame.Angles(0, yaw, 0))
+		local wx, wz = fromX - e.x, fromZ - e.z
+		local c, s = math.cos(e.yaw), math.sin(e.yaw)
+		Rig.hitFrom(ps, wx * c - wz * s, wx * s + wz * c)
+	end
+	if ps.flinch <= 0 and ps.windup <= 0 then
+		ps.flinch = 0.001
 	end
 end
 

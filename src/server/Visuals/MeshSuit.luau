@@ -8,6 +8,8 @@
 --                                               wpn_<classId> in ClassGear grip space
 --   MeshSuit.TAG                                CollectionService tag on models
 --                                               that carry both looks
+-- iteration 9: face pieces (lids, brows, mouths; MeshData cond) carry the
+-- attribute FaceCond; each client shows the expression (BotAnimator + Visuals/Face).
 --
 -- The mesh pieces are ADDED next to the part body: every replaced part gets
 -- attribute MeshSet = "parts", every mesh piece MeshSet = "mesh", and the model
@@ -117,6 +119,7 @@ local function pieces(name: string): { [string]: any }?
 			center = v3(pc.center) - shift,
 			size = v3(pc.size),
 			bone = pc.bone or pc.name,
+			cond = pc.cond,
 			neon = pc.neon == true,
 			color = if type(pc.color) == "table"
 				then Color3.fromRGB(pc.color[1] or 200, pc.color[2] or 200, pc.color[3] or 200)
@@ -161,6 +164,10 @@ function MeshSuit.body(model: Model): boolean
 		p.CFrame = CFrame.new(e.center)
 		-- the trunk piece rides the first trunk bone
 		p:SetAttribute("Bone", e.bone)
+		-- iteration 9: face expression pieces (client Visuals/Face via BotAnimator)
+		if type(e.cond) == "string" then
+			p:SetAttribute("FaceCond", e.cond)
+		end
 		setup(p, name, model, e.color)
 	end
 	for _, d in model:GetDescendants() do

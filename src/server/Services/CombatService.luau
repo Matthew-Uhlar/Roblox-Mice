@@ -301,6 +301,9 @@ local function applyHumanoids()
 		character:SetAttribute("Protected", info.protected == true)
 		character:SetAttribute("Sprinting", info.sprinting == true) -- v3: out-of-combat sprint (dust Fx)
 		character:SetAttribute("Anchored", info.anchored == true) -- (iteration 7) Dig In (ground plate)
+		-- (iteration 9, team Classes) Ele-Phantom cloak: clients hide the model (rivals: shimmer
+		-- within Weapons.CLOAK_SHIMMER only; own squad: translucent)
+		character:SetAttribute("Cloaked", info.cloaked == true)
 		character:SetAttribute("DownedHits", if info.downed then info.downedHits or 0 else nil)
 		-- v4 The Melt: outside the storm circle (HUD warning, screen tint)
 		if character:GetAttribute("OutsideZone") ~= (info.outsideZone == true) then
@@ -347,10 +350,18 @@ local function broadcastSnapshot(now: number)
 end
 
 local function sendFx(fx: { any })
+	-- (iteration 9, team Classes) Ele-Phantom: rivals beyond the shimmer get no Fx of a
+	-- cloaked hero (World.cloakView; nil when nobody is cloaked = no extra work)
+	local hide = if type(world.cloakView) == "function" then world:cloakView() else nil
 	for _, player in tracked do
 		if player.Parent == Players then
 			local vx, vz = viewerPos(player)
-			local mine = FxFilter.forViewer(fx, vx, vz, nil, player.UserId)
+			local vsq = nil
+			if hide then
+				local info = world:getPlayer(player.UserId)
+				vsq = if info then info.squad else nil
+			end
+			local mine = FxFilter.forViewer(fx, vx, vz, nil, player.UserId, hide, vsq)
 			if #mine > 0 then
 				fxRemote:FireClient(player, mine)
 			end

@@ -85,6 +85,7 @@ export type SelfView = {
 	lastHitAt: number?, -- ...and when (world clock)
 	canSecondWind: boolean?, -- iteration 1: false = no Second Wind left (default: may use it)
 	anchored: boolean?, -- (iteration 7) Dig In: rooted (world:getPlayer().anchored)
+	cloaked: boolean?, -- (iteration 9) Ele-Phantom cloak (world:getPlayer().cloaked)
 }
 export type AllyView = {
 	id: number,
@@ -100,6 +101,8 @@ export type AllyView = {
 	botFocus: number?, -- iteration 3: the enemy bot already hitting this human
 	humanSquad: boolean?, -- iteration 4: a squad with a human (not hunted in BOT_ONLY_HUNT_STAGES)
 	hpFrac: number?, -- (iteration 7) hp / maxHp (Elephaid bots tether the lowest)
+	cloaked: boolean?, -- (iteration 9) cloaked: a rival bot ignores it beyond BotBrain.CLOAK_SHIMMER
+	noAmbush: boolean?, -- (iteration 9) rookie-protected: never an Ele-Phantom bot's cloak target
 	lastHitBy: number?, -- v2: hero who last hit this participant...
 	lastHitAt: number?, -- ...and when (world clock)
 }
@@ -283,6 +286,7 @@ export type Brain = typeof(setmetatable(
 		fightRange: number,
 		wanderAngle: number,
 		anchoredAt: number?, -- (iteration 7) when this bot last chose to Dig In
+		stalkId: number?, -- (iteration 9) the rival an Ele-Phantom bot cloaked to ambush
 		dirX: number,
 		dirZ: number,
 		ping: PingView?,
@@ -801,6 +805,147 @@ function BotBrain._steadyHold(self: Brain, view: View): boolean
 end
 -- (end iteration 7, team Classes)
 
+-- (iteration 9, team Classes) Ele-Phantom `cloak` ------------------------------------------
+-- Cloak (never toward a rookie-protected hero, never when the World would refuse it):
+--   * to ambush a pickable rival (not noAmbush) CLOAK_FOE_MIN..CLOAK_FOE_MAX studs away
+--   * to ambush a boss / champion within CLOAK_BOSS (mice still see you: PvE ambush only)
+--   * to slip away when low with a rival around
+-- While cloaked it casts nothing else unless the ambush target is in reach (the cast breaks it).
+BotBrain.CLOAK_SHIMMER = 18 -- = Combat/Weapons.CLOAK_SHIMMER
+BotBrain.CLOAK_NO_RIVAL = 12 -- = Combat/Weapons.CLOAK_NO_RIVAL (the World refuses closer)
+BotBrain.CLOAK_FOE_MIN = 14
+BotBrain.CLOAK_FOE_MAX = 45
+BotBrain.CLOAK_BOSS = 40
+BotBrain.CLOAK_ROOKIE_SCAN = 60 -- no cloak at all with a rookie-protected rival this close
+BotBrain.CLOAK_STRIKE = 12 -- cloaked: other abilities only with the target this close
+
+-- Is a rival hidden by its cloak from (x, z)?
+function BotBrain.hiddenFoe(f: AllyView, x: number, z: number): boolean
+	return f.cloaked == true and len(f.x - x, f.z - z) > BotBrain.CLOAK_SHIMMER
+end
+
+local function rivalsOf(self: Brain, view: View): { AllyView }
+	local me = view.self
+	local out = {}
+	for _, a in view.foes or view.allies do
+		if a.id ~= self.id and me.squad ~= nil and a.squad ~= nil and a.squad ~= me.squad then
+			table.insert(out, a)
+		end
+	end
+	return out
+end
+
+-- The rival worth an ambush: pickable (not protected / rookie-safe / noAmbush, not a
+-- human squad in BOT_ONLY_HUNT_STAGES), visible, CLOAK_FOE_MIN..CLOAK_FOE_MAX away.
+function BotBrain._ambushMark(self: Brain, view: View): AllyView?
+	local me = view.self
+	local st = if finite(view.stage) then view.stage :: number else 99
+	local best, bestD = nil, math.huge
+	for _, r in rivalsOf(self, view) do
+		local d = len(r.x - me.x, r.z - me.z)
+		if
+			not r.downed
+			and not r.protected
+			and r.noAmbush ~= true
+			and not rookieSafe(view, r, self.id)
+			and not (st <= BotBrain.BOT_ONLY_HUNT_STAGES and (r.isBot == false or r.humanSquad == true))
+			and not BotBrain.hiddenFoe(r, me.x, me.z)
+			and d >= BotBrain.CLOAK_FOE_MIN
+			and d <= BotBrain.CLOAK_FOE_MAX
+			and d < bestD
+		then
+			best, bestD = r, d
+		end
+	end
+	return best
+end
+
+CLASS7_AIM.cloak = function(self: Brain, view: View, _foe: AllyView?, _area: number, _range: number)
+	local me = view.self
+	if me.cloaked or not BotBrain.inZone(view, me.x, me.z) then
+		return nil
+	end
+	local rivals = rivalsOf(self, view)
+	for _, r in rivals do
+		local d = len(r.x - me.x, r.z - me.z)
+		if not r.downed and d <= BotBrain.CLOAK_NO_RIVAL + 1 then
+			return nil -- the World would refuse it
+		end
+		if (r.noAmbush == true or rookieSafe(view, r, self.id)) and d <= BotBrain.CLOAK_ROOKIE_SCAN then
+			return nil -- never stalk a rookie-protected hero (or anyone next to one)
+		end
+	end
+	local mark = self:_ambushMark(view)
+	if mark then
+		self.stalkId = mark.id
+		return { x = mark.x, z = mark.z }
+	end
+	self.stalkId = nil
+	local hpf = if me.maxHp > 0 then me.hp / me.maxHp else 1
+	if hpf < BotBrain.LOW_HP then
+		for _, r in rivals do
+			if not r.downed and len(r.x - me.x, r.z - me.z) <= BotBrain.CLOAK_FOE_MAX then
+				return { x = me.x, z = me.z } -- slip away
+			end
+		end
+	end
+	local boss, bossD = nearest(view.enemies, me.x, me.z, function(e: EnemySnap)
+		return isBig(e)
+	end)
+	if boss and bossD <= BotBrain.CLOAK_BOSS and bossD > 6 then
+		return { x = boss.x, z = boss.z }
+	end
+	return nil
+end
+
+-- Cloaked with a mark: walk straight at it (the auto-weapon ambushes it in range).
+function BotBrain._stalk(self: Brain, view: View, intent: Intent)
+	local me = view.self
+	if not me.cloaked or self.stalkId == nil or me.downed then
+		return
+	end
+	if me.maxHp > 0 and me.hp / me.maxHp < BotBrain.LOW_HP then
+		self.stalkId = nil
+		return
+	end
+	for _, r in rivalsOf(self, view) do
+		if r.id == self.stalkId and not r.downed and r.noAmbush ~= true then
+			local d = len(r.x - me.x, r.z - me.z)
+			if d > 2 then
+				intent.moveX, intent.moveZ, intent.speedFrac = (r.x - me.x) / d, (r.z - me.z) / d, 1
+				self.dirX, self.dirZ = intent.moveX, intent.moveZ
+			end
+			return
+		end
+	end
+	self.stalkId = nil
+end
+
+-- Cloaked: hold every other ability unless a foe or a boss is within CLOAK_STRIKE.
+function BotBrain._cloakHold(_self: Brain, view: View, foe: AllyView?): boolean
+	local me = view.self
+	if not me.cloaked then
+		return false
+	end
+	if foe and not foe.downed and len(foe.x - me.x, foe.z - me.z) <= BotBrain.CLOAK_STRIKE then
+		return false
+	end
+	for _, r in rivalsOf(_self, view) do
+		if
+			r.id == _self.stalkId
+			and not r.downed
+			and len(r.x - me.x, r.z - me.z) <= BotBrain.CLOAK_STRIKE
+		then
+			return false -- the mark is in reach: strike
+		end
+	end
+	local boss, bossD = nearest(view.enemies, me.x, me.z, function(e: EnemySnap)
+		return isBig(e)
+	end)
+	return not (boss and bossD <= BotBrain.CLOAK_STRIKE)
+end
+-- (end iteration 9, team Classes)
+
 -- (iteration 5) The first ready slot with a target: {x, z, slot}.
 function BotBrain._ability(self: Brain, view: View, foe: AllyView?): { x: number, z: number, slot: number? }?
 	local me = view.self
@@ -808,6 +953,9 @@ function BotBrain._ability(self: Brain, view: View, foe: AllyView?): { x: number
 		return nil
 	end
 	local ready = me.abilityReadySlots
+	if me.cloaked and self:_cloakHold(view, foe) then
+		return nil -- (iteration 9) stay hidden until the ambush
+	end
 	-- (iteration 7) a dug-in Trunkillery can always recast Dig In to dig out (no cooldown)
 	if me.anchored and self.abilityKind == "anchor" and not me.abilityReady then
 		local aim = self:_abilityAim(view, foe, "anchor", self.abilityArea, self.abilityRange)
@@ -986,6 +1134,14 @@ function BotBrain._poiTarget(
 			continue
 		elseif mode == "cart" then
 			continue -- RunDirector shops for bots (BotBrain.chooseCartItem)
+		elseif mode == "heist" then
+			-- (iteration 9, team Gameplay) Cheese Vault heist: hold our own heist at any
+			-- HP (it fails with nobody inside), start one or crash a rival's when healthy
+			local ours = mySquad ~= nil and pp.squad == mySquad and p.state == "active"
+			if (ours or hpFrac >= BotBrain.POI_MIN_HP) and d < bestD then
+				best, bestD = p, d
+			end
+			continue
 		end
 		if mode == "channel" then
 			if def.reward == "revive" and not someoneDown then
@@ -1016,6 +1172,7 @@ function BotBrain.think(self: Brain, view: View, dt: number): Intent
 	if self:_steadyHold(view) then
 		intent.moveX, intent.moveZ, intent.speedFrac = 0, 0, 0
 	end
+	self:_stalk(view, intent) -- (iteration 9, team Classes) cloaked: close in on the mark
 	return intent
 end
 
@@ -1047,11 +1204,21 @@ function BotBrain._thinkCore(self: Brain, view: View, dt: number): Intent
 		for _, a in allies do
 			if a.squad == nil or a.squad == mySquad then
 				table.insert(mates, a)
-			elseif derive then
+			elseif derive and not BotBrain.hiddenFoe(a, sx, sz) then
 				table.insert(foes, a)
 			end
 		end
 		allies = mates
+	end
+	if view.foes ~= nil then
+		-- (iteration 9, team Classes) a cloaked rival beyond the shimmer is invisible
+		local seen = {}
+		for _, f in foes do
+			if not BotBrain.hiddenFoe(f, sx, sz) then
+				table.insert(seen, f)
+			end
+		end
+		foes = seen
 	end
 
 	-- Downed: crawl toward the nearest standing ally. Iteration 1: with no standing

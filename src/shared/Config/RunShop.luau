@@ -291,6 +291,13 @@ RunShop.CLASS_BUFFS = table.freeze({
 		delta = { mul = { areaMult = 1.25 }, add = { armor = 1 } },
 		description = "+25% shell area, +1 armour",
 	},
+	-- (iteration 9, team Classes)
+	ele_phantom = {
+		id = "ele_phantom",
+		name = "Shadow Oil",
+		delta = { add = { ambushBonus = 0.3, critChance = 0.05 } },
+		description = "+30% first-hit-from-cloak damage, +5% crit chance",
+	},
 } :: { [string]: BuffDef })
 
 RunShop.ALTAR_FROM_STAGE = 3

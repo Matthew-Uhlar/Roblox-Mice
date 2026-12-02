@@ -49,6 +49,7 @@ local RunShop = require("../Config/RunShop")
 local GemEffects = require("../Config/GemEffects")
 local AscensionNodes = require("../Config/AscensionNodes")
 local Talents = require("./Talents") -- (iteration 6, team Talents) keystones / ascension mechanics
+local Formation = require("../Config/Formation") -- (iteration 9, team Gameplay) Herd Formation
 
 type Rng = Rng.Rng
 type PlayerStats = Types.PlayerStats
@@ -881,6 +882,7 @@ function World._layerStats(self: World, p: any, st: any): any
 	if
 		p.runMods == nil
 		and p.shareMods == nil
+		and p.formMods == nil -- (iteration 9, team Gameplay) Herd Formation
 		and aura == nil
 		and p.metaMods == nil
 		and cls == nil
@@ -905,6 +907,7 @@ function World._layerStats(self: World, p: any, st: any): any
 	applyDelta(s, uqCls, true)
 	applyDelta(s, hu and hu.aura, true)
 	applyDelta(s, huCls, true)
+	applyDelta(s, p.formMods, true) -- (iteration 9, team Gameplay) Herd Formation: a meta layer (PvE damage)
 	p.metaHpRatio = bakedRatio * math.max(1, s.maxHp) / hpBefore
 	s.maxHp = math.max(1, s.maxHp)
 	s.moveSpeed = math.max(1, s.moveSpeed)
@@ -1192,6 +1195,71 @@ function World.deathRecap(self: World, id: number): { [string]: any }?
 end
 -- ===== end iteration 7 death recap =====
 
+-- ===== (iteration 9, team Gameplay) Herd Formation =====
+-- Every Formation.TICK s: each standing hero's formation (itself + standing squadmates
+-- within Formation.RADIUS) gives the Formation.links bonuses as p.formMods (a meta
+-- layer: damage counts PvE only). A hero in a PvP exchange within Formation.PVP_LOCK s
+-- gets none (formBroken). Stats change and Fx {t="formation"} fire only on a change.
+local EMPTY_LINKS: { string } = table.freeze({})
+function World._updateFormation(self: World, now: number)
+	if now < (self.nextFormAt or 0) then
+		return
+	end
+	self.nextFormAt = now + Formation.TICK
+	local r2 = Formation.RADIUS * Formation.RADIUS
+	local sizes: { [number]: number } = {}
+	for _, p in self.playerList do
+		sizes[p.squad] = (sizes[p.squad] or 0) + 1
+	end
+	for _, q in self.playerList do
+		local links: { string } = EMPTY_LINKS
+		local mates = 0
+		local broken = false
+		if isStanding(q) then
+			local classes = { q.classId or "?" }
+			for _, p in self.standing do
+				if
+					p ~= q
+					and p.squad == q.squad
+					and isStanding(p)
+					and (p.x - q.x) ^ 2 + (p.z - q.z) ^ 2 <= r2
+				then
+					mates += 1
+					table.insert(classes, p.classId or "?")
+				end
+			end
+			broken = now - (q.formPvpAt or -math.huge) < Formation.PVP_LOCK
+			if mates > 0 and not broken then
+				links = Formation.links(classes, sizes[q.squad] or 1)
+			end
+		end
+		q.formMates = mates
+		local key = table.concat(links, ",")
+		if key ~= (q.formKey or "") or broken ~= (q.formBroken == true) then
+			local statsChanged = key ~= (q.formKey or "")
+			q.formKey = key
+			q.formLinks = if #links > 0 then links else nil
+			q.formBroken = broken
+			self:emit({ t = "formation", id = q.id, links = links, mates = mates, broken = broken })
+			if statsChanged then
+				q.formMods = Formation.delta(links)
+				self:_applyGear(q)
+			end
+		end
+	end
+end
+
+-- The hero's formation: {links = {linkId}, mates, broken} (Config/Formation).
+function World.formation(self: World, id: number): { links: { string }, mates: number, broken: boolean }
+	local p = self.players[id]
+	return {
+		links = if p and p.formLinks then table.clone(p.formLinks) else {},
+		mates = if p then p.formMates or 0 else 0,
+		broken = p ~= nil and p.formBroken == true,
+	}
+end
+-- ===== end iteration 9 Herd Formation =====
+
 -- (iteration 5 #9) The Squad Stall buff ids a hero gets from squadmates (sorted).
 function World.sharedBuffs(self: World, id: number): { string }
 	local p = self.players[id]
@@ -1388,10 +1456,21 @@ function World.useAbility(
 		Weapons.digOut(self, p, t)
 		return false
 	end
+	-- (iteration 9, team Classes) Ele-Phantom: a cloak recast while cloaked uncloaks (not a
+	-- cast); any other cast from cloak is the ambush and breaks it (Weapons.ambushCast)
+	local fromCloak = p.cloak ~= nil and Weapons.cloaked(p, t)
+	if fromCloak and a.kind == "cloak" then
+		Weapons.breakCloak(self, p, "recast")
+		return false
+	end
 	if t < slotReadyAt(p, k) then
 		return false
 	end
-	if not Weapons.useAbility(self, p, aimX, aimZ, t, a) then
+	if fromCloak then
+		if not Weapons.ambushCast(self, p, aimX, aimZ, t, a) then
+			return false
+		end
+	elseif not Weapons.useAbility(self, p, aimX, aimZ, t, a) then
 		return false
 	end
 	local readyAt = t + Weapons.abilityCooldown(p.stats, a)
@@ -1610,6 +1689,7 @@ function World._down(self: World, p: any, by: any?)
 	p.hp = 0
 	p.downed = true
 	Weapons.endAnchor(self, p, self.now) -- (iteration 7) a downed Trunkillery is no longer dug in
+	Weapons.breakCloak(self, p, "down") -- (iteration 9, team Classes)
 	local bonus = p.stats.downedTimeBonus
 	p.downedUntil = self.now + World.DOWNED_TIME + (if finite(bonus) and bonus > 0 then bonus else 0)
 	p.reviveProgress = 0
@@ -1746,6 +1826,10 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 	local lost = math.clamp(dmg, 0, math.max(0, p.hp))
 	self:_recapLog(p, dmg, source, by) -- iteration 7 (team Systems): death recap
 	p.hp -= dmg
+	if p.cloak then
+		-- (iteration 9, team Classes) taking damage breaks the cloak
+		Weapons.breakCloak(self, p, "damage", if by and by.isHero then by.id else nil)
+	end
 	if p.meter then
 		p.meter.taken += lost -- iteration 5 #1
 	end
@@ -1815,6 +1899,8 @@ function World.damageHeroFrom(self: World, h: any, base: number, by: any, source
 		h.pvpFocus = foc
 	end
 	foc[by.id] = now
+	-- (iteration 9, team Gameplay) Herd Formation: hero-vs-hero damage breaks both formations
+	h.formPvpAt, by.formPvpAt = now, now
 	local focusing = 0
 	for id, t in foc do
 		if now - t <= World.PVP_FOCUS_WINDOW then
@@ -3715,6 +3801,7 @@ function World.step(self: World, dt: number, now: number): { FxEvent }
 	self:_refreshRookies()
 	self:_updatePlayers(dt, now)
 	self:_updateShares(now) -- iteration 5 #9 (Squad Stall)
+	self:_updateFormation(now) -- (iteration 9, team Gameplay) Herd Formation, every Formation.TICK s
 	self:_updateStormPlan(now)
 	self:_updateStorm(dt, now)
 
@@ -4505,7 +4592,13 @@ function World.targetsFor(self: World, p: any, range: number, n: number): { any 
 	local now = self.now
 	local best, bestD = nil, math.huge
 	for _, h in self.heroTargets do
-		if h.squad ~= sq and not h.dead and h.protectUntil <= now and not self:_rookieSafe(p, h) then
+		if
+			h.squad ~= sq
+			and not h.dead
+			and h.protectUntil <= now
+			and not self:_rookieSafe(p, h)
+			and not (h.cloak and Weapons.hiddenFrom(h, p, now)) -- (iteration 9) cloaked beyond the shimmer
+		then
 			local d2 = (h.x - p.x) ^ 2 + (h.z - p.z) ^ 2
 			if d2 < bestD then
 				best, bestD = h, d2
@@ -4585,6 +4678,16 @@ function World.getPlayers(self: World): { [number]: any }
 				else nil, -- the enemy bot hitting this human now
 			outsideZone = p.outsideZone == true,
 			secondWindUsed = p.secondWindUsed,
+			-- (iteration 9, team Classes) cloaked (rivals: hidden beyond Weapons.CLOAK_SHIMMER),
+			-- and never an Ele-Phantom bot's ambush target (rookie, rookie squad, fresh revive)
+			cloaked = p.cloak ~= nil and Weapons.cloaked(p, self.now),
+			noAmbush = p.rookie == true
+				or self.rookieSquads[p.squad] == true
+				or self.now < (p.botSafeUntil or 0),
+			-- (iteration 9, team Gameplay) Herd Formation (Config/Formation)
+			formLinks = p.formLinks or EMPTY_LINKS,
+			formMates = p.formMates or 0,
+			formBroken = p.formBroken == true,
 		}
 	end
 	return out
@@ -4679,7 +4782,9 @@ function World.getPlayer(self: World, id: number): any?
 		moveSpeed = p.stats.moveSpeed,
 		-- v3 sprint: the speed the character really walks at (moveSpeed x SPRINT.mult
 		-- while sprinting). CombatService / BotService / MoveGuard use this.
-		walkSpeed = p.stats.moveSpeed * (if p.sprinting then World.SPRINT.mult else 1),
+		walkSpeed = p.stats.moveSpeed
+			* (if p.sprinting then World.SPRINT.mult else 1)
+			* (if p.cloak and Weapons.cloaked(p, now) then p.cloak.speed else 1), -- (iteration 9) cloak speed
 		sprinting = p.sprinting == true,
 		-- v2
 		squad = p.squad,
@@ -4703,9 +4808,62 @@ function World.getPlayer(self: World, id: number): any?
 		anchored = Weapons.anchored(p, now),
 		anchorUntil = if p.anchor then p.anchor.untilT else nil,
 		steady = p.steadyOn == true,
+		-- (iteration 9, team Classes) Ele-Phantom cloak (docs/iter/9/CLASSES.md)
+		cloaked = p.cloak ~= nil and Weapons.cloaked(p, now),
+		cloakUntil = if p.cloak then p.cloak.untilT else nil,
+		carrying = p.carrying,
 		level = p.level or p.stats.level,
+		-- (iteration 9, team Gameplay) Herd Formation (Config/Formation)
+		formLinks = p.formLinks or EMPTY_LINKS,
+		formMates = p.formMates or 0,
+		formBroken = p.formBroken == true,
 	}
 end
+
+-- (iteration 9, team Classes) Ele-Phantom cloak hooks -----------------------------------------
+-- Hero `id` carries an objective (`what` = any tag, e.g. the POI kind) or drops it (nil).
+-- A carrier can't cloak, and picking one up breaks a cloak (Combat/Weapons `cloak`).
+function World.setCarrying(self: World, id: number, what: string?)
+	local p = self.players[id]
+	if not p then
+		return
+	end
+	p.carrying = if type(what) == "string" then what else nil
+	if p.carrying ~= nil and p.cloak then
+		Weapons.breakCloak(self, p, "objective")
+	end
+end
+
+-- A squad is on Double or Nothing (RunDirector.markDoN): its members can't cloak.
+function World.setDoubleOrNothing(self: World, squad: number, on: boolean)
+	local don = (self :: any).donSquads
+	if not don then
+		don = {}
+		(self :: any).donSquads = don
+	end
+	don[squad] = if on then true else nil
+	if on then
+		for _, p in self.playerList do
+			if p.squad == squad and p.cloak then
+				Weapons.breakCloak(self, p, "objective")
+			end
+		end
+	end
+end
+
+-- Cloaked heroes now: {[id] = {x, z, squad}} (CombatService's Fx filter), nil when none.
+function World.cloakView(self: World): { [number]: { x: number, z: number, squad: number } }?
+	local out = nil
+	local now = self.now
+	for _, p in self.playerList do
+		if p.cloak and Weapons.cloaked(p, now) then
+			out = out or {}
+			out[p.id] = { x = p.x, z = p.z, squad = p.squad }
+		end
+	end
+	return out
+end
+-- (end iteration 9, team Classes)
 
 function World.allPlayersDown(self: World): boolean
 	if #self.playerList == 0 then

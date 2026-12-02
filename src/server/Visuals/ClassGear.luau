@@ -63,6 +63,7 @@ local DEFAULT_ACCENT: { [string]: Color3 } = {
 	ele_vation = rgb(90, 110, 70), -- (iteration 7, team Classes) field green
 	elephaid = rgb(220, 50, 60), -- red cross
 	trunkillery = rgb(110, 115, 70), -- olive drab
+	ele_phantom = rgb(140, 90, 200), -- (iteration 9, team Classes) violet
 }
 
 function ClassGear.colors(classId: string, skinId: string?): Colors
@@ -252,6 +253,13 @@ HATS.trunkillery = function(m, t, s, c, out) -- steel helmet with a rim
 	add(out, Build.egg(m, V3(1.1, 0.6, 1.15) * s, t * CF(0, 0.08 * s, 0), c.accent, M.Metal))
 	add(out, Build.ucyl(m, 0.07 * s, 1.3 * s, t * CF(0, -0.12 * s, 0), c.accent, M.Metal))
 	add(out, Build.block(m, V3(0.5, 0.08, 0.05) * s, t * CF(0, 0.05 * s, -0.56 * s), c.trim, M.Metal))
+end
+-- (iteration 9, team Classes) Ele-Phantom
+HATS.ele_phantom = function(m, t, s, c, out) -- a pointed shadow hood with glowing eyes
+	add(out, Build.egg(m, V3(1.05, 0.7, 1.1) * s, t * CF(0, 0.12 * s, 0.05 * s), c.body, M.Fabric))
+	add(out, Build.wedge(m, V3(0.5, 0.45, 0.5) * s, t * CF(0, 0.55 * s, 0.25 * s), c.body, M.Fabric))
+	add(out, Build.ball(m, 0.12 * s, t * CF(-0.18 * s, -0.12 * s, -0.5 * s), c.accent, M.Neon))
+	add(out, Build.ball(m, 0.12 * s, t * CF(0.18 * s, -0.12 * s, -0.5 * s), c.accent, M.Neon))
 end
 
 function ClassGear.hat(
@@ -450,6 +458,12 @@ BACKS.trunkillery = function(m, b, s, c, out) -- the coconut mortar on her back
 	)
 	add(out, Build.ball(m, 0.4 * s, b * CF(0.45 * s, 0.05 * s, 0.4 * s), rgb(120, 80, 45), M.Wood))
 end
+-- (iteration 9, team Classes) Ele-Phantom
+BACKS.ele_phantom = function(m, b, s, c, out) -- a short tattered cape
+	add(out, Build.block(m, V3(1.1, 1.1, 0.08) * s, b * CF(0, -0.35 * s, 0.32 * s), c.body, M.Fabric))
+	add(out, Build.wedge(m, V3(1.1, 0.35, 0.08) * s, b * CF(0, -1.05 * s, 0.32 * s), c.body, M.Fabric))
+	add(out, Build.block(m, V3(1.15, 0.12, 0.12) * s, b * CF(0, 0.22 * s, 0.3 * s), c.accent, M.Fabric))
+end
 
 function ClassGear.back(
 	parent: Instance,
@@ -626,6 +640,14 @@ WEAPONS.trunkillery = function(m, g, s, c, out) -- short mortar tube
 	add(out, Build.ucyl(m, 1.1 * s, 0.4 * s, g * CF(0, 0.8 * s, 0), rgb(60, 60, 65), M.Metal))
 	add(out, Build.ball(m, 0.32 * s, g * CF(0, 1.4 * s, 0), rgb(120, 80, 45), M.Wood))
 	return 1.45 * s
+end
+-- (iteration 9, team Classes) Ele-Phantom
+WEAPONS.ele_phantom = function(m, g, s, c, out) -- a curved tusk blade
+	add(out, Build.ucyl(m, 0.45 * s, 0.18 * s, g * CF(0, 0.1 * s, 0), c.body, M.Fabric))
+	add(out, Build.block(m, V3(0.45, 0.08, 0.12) * s, g * CF(0, 0.36 * s, 0), c.trim, M.Metal))
+	add(out, Build.wedge(m, V3(0.06, 1.2, 0.22) * s, g * CF(0, 1.0 * s, 0), rgb(235, 230, 245), M.Marble))
+	add(out, Build.block(m, V3(0.04, 1.0, 0.04) * s, g * CF(0, 0.95 * s, -0.1 * s), c.accent, M.Neon))
+	return 1.6 * s
 end
 
 function ClassGear.weapon(
@@ -1166,6 +1188,53 @@ ACC.cannon_crown = function(m, at, s, c, out)
 				at.top * CF(math.cos(a) * 0.45 * s, 0.3 * s, math.sin(a) * 0.45 * s) * ANG(0, -a, 0),
 				c.trim,
 				M.Metal
+			)
+		)
+	end
+end
+-- (iteration 9, team Classes) Ele-Phantom
+ACC.shade_hood = function(m, at, s, c, out)
+	add(out, Build.egg(m, V3(1.05, 0.7, 1.1) * s, at.top * CF(0, 0.1 * s, 0.05 * s), c.body, M.Fabric))
+	add(out, Build.ball(m, 0.12 * s, at.face * CF(-0.18 * s, 0.1 * s, -0.08 * s), c.trim, M.Neon))
+	add(out, Build.ball(m, 0.12 * s, at.face * CF(0.18 * s, 0.1 * s, -0.08 * s), c.trim, M.Neon))
+end
+ACC.moon_mask = function(m, at, s, c, out)
+	add(
+		out,
+		Build.block(m, V3(0.9, 0.35, 0.08) * s, at.face * CF(0, 0.12 * s, -0.06 * s), c.accent, M.Marble)
+	)
+	add(out, Build.ball(m, 0.22 * s, at.top * CF(0, 0.45 * s, -0.2 * s), c.trim, M.Neon))
+end
+ACC.smoke_scarf = function(m, at, s, c, out)
+	add(out, Build.ucyl(m, 0.2 * s, 1.1 * s, at.neck, c.body, M.Fabric))
+	add(
+		out,
+		Build.block(m, V3(0.25, 0.9, 0.06) * s, at.neck * CF(0.3 * s, -0.5 * s, 0.45 * s), c.accent, M.Fabric)
+	)
+	add(
+		out,
+		Build.ball(
+			m,
+			0.3 * s,
+			at.neck * CF(0.3 * s, -1.0 * s, 0.5 * s),
+			c.trim,
+			M.Neon,
+			{ transparency = 0.6 }
+		)
+	)
+end
+ACC.phantom_crown = function(m, at, s, c, out)
+	for i = 0, 4 do
+		local a = i / 5 * math.pi * 2
+		add(
+			out,
+			Build.egg(
+				m,
+				V3(0.18, 0.4, 0.18) * s,
+				at.top * CF(math.cos(a) * 0.45 * s, 0.55 * s, math.sin(a) * 0.45 * s),
+				c.accent,
+				M.Neon,
+				{ transparency = 0.25 }
 			)
 		)
 	end

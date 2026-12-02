@@ -27,6 +27,8 @@
 --   cart     (v2) Shop Cart: a hero who stands in it for CART_OPEN s sees 3 gear
 --            offers priced in pending cheese (RunDirector sells them). "done"
 --            when sold out.
+--   heist    (iteration 9) the Cheese Vault heist: a timed squad channel held while mice
+--            surge; rivals nearby are alerted (see the HEIST_* block below).
 --   champion (v3) a Mouse Champion site (Config/Champions, GDD-v2 §4b): no
 --            channel; Combat/Champions spawns champions there ("active" while one
 --            lives). Pois.layout adds Config/Maps championSites + lairs of them.
@@ -41,6 +43,7 @@
 -- weighted table.
 
 local Types = require("../Types")
+local RunShop = require("./RunShop")
 
 type Rgb = Types.Rgb
 
@@ -56,6 +59,8 @@ export type PoiMode =
 	| "rescue"
 	| "escort"
 	| "miniboss"
+	-- iteration 9 (team Gameplay): the Cheese Vault heist
+	| "heist"
 export type PoiReward =
 	"cheese"
 	| "buff"
@@ -102,6 +107,7 @@ export type PoiDef = {
 	lair: boolean?, -- v3: a Champion Lair (rarer, tougher champion; Config/Champions LAIR_*)
 	announce: boolean?, -- v2: channel start is announced to every squad (Fx "vault", event poiAlert)
 	totem: string?, -- iteration 5 #4: "power" (default) | "whey" | "crumb" (mode "totem")
+	minStage: number?, -- iteration 9: never placed before this stage (Combat/Pois.rollStage with a stage)
 }
 
 local Pois = {}
@@ -156,7 +162,9 @@ Pois.VAULT_MULT = 5 -- v3: was 4
 -- Each hit replaces a random slot that holds neither the rare nor another special.
 Pois.SPECIALS = table.freeze({
 	table.freeze({ id = "power_totem", chance = 0.8, rolls = 3 }),
-	table.freeze({ id = "cheese_vault", chance = 0.4, rolls = 3 }),
+	-- iteration 9: the Cheese Vault heist, at most `max` per stage and only from the def's
+	-- minStage (extra / early hits still draw from the rng, so later rolls are unchanged)
+	table.freeze({ id = "cheese_vault", chance = 0.4, rolls = 3, max = 1 }),
 	table.freeze({ id = "shop_cart", chance = 0.25, rolls = 2 }),
 	-- iteration 4 objectives (appended: older rolls are unchanged)
 	table.freeze({ id = "beacon", chance = 0.7, rolls = 1 }), -- grows into a chain of BEACON_LINKS
@@ -176,6 +184,35 @@ Pois.RESCUE_FREED = 2 -- bot elephants freed (poiReward.rescued; RunDirector dec
 Pois.ESCORT_SPEED = 4 -- studs/s while one squad walks with the caravan
 Pois.ESCORT_RANGE = 10 -- heroes this close (plus the caravan radius) push it
 Pois.ESCORT_FX_EVERY = 0.5 -- s between position updates (Fx poi with x, z) while it moves
+
+-- ===== (iteration 9, team Gameplay) Cheese Vault heist (mode "heist", Combat/Pois) =====
+-- A standing hero in the ring starts a CHANNEL-second heist for its squad (every squad
+-- within HEIST_ALERT_RADIUS is alerted: a world ping). Progress only fills while at
+-- least one standing member of that squad is inside and no rival is (a rival inside
+-- holds it: the PvP hotspot). With no member inside for HEIST_GRACE s the heist fails
+-- (progress lost, retry after HEIST_RETRY s). Mice surge at the vault every
+-- HEIST_SURGE_EVERY s. Success: every member of the squad gets heistRinds + heistWhey
+-- (World rinds / whey events, kind "vault"; the squad's total scales with its size),
+-- the gear items and the secured cheese pot as before, and with HEIST_VOUCHER_CHANCE
+-- a stall voucher each (poiReward.voucher: RunDirector -> RunWallet.addVoucher).
+-- Team Mesh model hook: obj_cheese_vault.
+Pois.HEIST_FROM_STAGE = 2
+Pois.HEIST_GRACE = 3
+Pois.HEIST_RETRY = 8
+Pois.HEIST_ALERT_RADIUS = 150
+Pois.HEIST_SURGE_EVERY = 5
+Pois.HEIST_SURGE_BASE = 3 -- mice per surge: BASE + stage (+ 1 elite from stage 3)
+Pois.HEIST_SURGE_RING = table.freeze({ 12, 18 }) -- studs from the vault centre
+Pois.HEIST_RINDS = 600 -- per squad member, x the rinds stage scale (RunShop.STAGE_SCALE)
+Pois.HEIST_WHEY = 60 -- per squad member
+Pois.HEIST_VOUCHER_CHANCE = 0.35
+
+-- Rinds per squad member for a heist on this stage.
+function Pois.heistRinds(stage: number): number
+	local st = math.max(1, if type(stage) == "number" and stage == stage then stage else 1)
+	return math.floor(Pois.HEIST_RINDS * (1 + RunShop.STAGE_SCALE * (st - 1)) + 0.5)
+end
+-- ===== end iteration 9 Cheese Vault heist =====
 
 -- Global rare POIs: rolled once per stage, mutually exclusive (see header).
 Pois.RARES = table.freeze({
@@ -313,11 +350,11 @@ local defs: { [string]: PoiDef } = {
 	cheese_vault = {
 		id = "cheese_vault",
 		name = "Cheese Vault",
-		description = "Channel 8 s (every squad is told!) for 3 gear items and a big cheese pot.",
+		description = "Heist! Hold the ring for 20 s while mice surge (nearby squads are alerted). Rinds, whey, 3 gear items, a big cheese pot and maybe a stall voucher.",
 		rarity = "uncommon",
-		mode = "channel",
-		radius = 7,
-		channel = 8,
+		mode = "heist", -- iteration 9 (was a plain 8 s channel)
+		radius = 9,
+		channel = 20,
 		reward = "vault",
 		color = { 255, 190, 40 },
 		gearItems = 3, -- v3: was 2
@@ -326,6 +363,7 @@ local defs: { [string]: PoiDef } = {
 		gearLateRarity = "Epic", -- v3: Epic or better from stage 3
 		gearLateStage = 3,
 		announce = true,
+		minStage = 2, -- iteration 9 (Pois.HEIST_FROM_STAGE)
 	},
 	power_totem = {
 		id = "power_totem",
