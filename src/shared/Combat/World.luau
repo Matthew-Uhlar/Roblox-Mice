@@ -1196,7 +1196,7 @@ end
 -- ===== end iteration 7 death recap =====
 
 -- ===== (iteration 9, team Gameplay) Herd Formation =====
--- Every Formation.TICK s: each standing hero's formation (itself + standing squadmates
+-- Every Formation.TICK s: each standing hero (in a squad with a human) has a formation (itself + standing squadmates
 -- within Formation.RADIUS) gives the Formation.links bonuses as p.formMods (a meta
 -- layer: damage counts PvE only). A hero in a PvP exchange within Formation.PVP_LOCK s
 -- gets none (formBroken). Stats change and Fx {t="formation"} fire only on a change.
@@ -1215,6 +1215,9 @@ function World._updateFormation(self: World, now: number)
 		if not isStanding(q) then
 			continue -- a downed hero's stats are left alone until it stands again
 		end
+		-- squads with a human only (all-bot squads are filler: no squad synergy, like
+		-- their reduced long-term power; keeps the PvP / elimination pacing)
+		local humanSquad = self.humanSquads[q.squad] == true
 		local links: { string } = EMPTY_LINKS
 		local mates = 0
 		local broken = false
@@ -1232,7 +1235,7 @@ function World._updateFormation(self: World, now: number)
 				end
 			end
 			broken = now - (q.formPvpAt or -math.huge) < Formation.PVP_LOCK
-			if mates > 0 and not broken then
+			if mates > 0 and not broken and humanSquad then
 				links = Formation.links(classes, sizes[q.squad] or 1)
 			end
 		end

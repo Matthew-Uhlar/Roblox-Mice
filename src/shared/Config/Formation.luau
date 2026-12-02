@@ -7,6 +7,7 @@
 -- links stack. Formation roles are per class (ROLES; a class missing from the map
 -- counts as DEFAULT_ROLE, so a new class works before it is listed).
 --
+-- Only squads with a human get links (all-bot filler squads do not).
 -- PvE-focused, capped in PvP like other long-term power:
 --   * the layer is a meta layer (damage counts PvE only, World._layerStats);
 --   * a hero who dealt or took hero damage in the last PVP_LOCK s gets no links

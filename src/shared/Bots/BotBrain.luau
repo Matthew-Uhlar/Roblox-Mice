@@ -186,6 +186,7 @@ BotBrain.VOTE_SURPRISE = 0.15 -- ROUTE votes only: chance of the next card when 
 BotBrain.POI_SEEK = 70 -- walk to a POI this close (v3 big maps: was 45)...
 BotBrain.POI_LEASH = 60 -- ...that is also this close to the nearest human (was 40)
 BotBrain.POI_MIN_HP = 0.45 -- below this a bot does not go POI hunting
+BotBrain.HEIST_ANSWER = 130 -- (iteration 9) a bot-only squad answers a rival heist this far away
 BotBrain.POI_DANGER = 6 -- this many mice near a POI = not safe
 BotBrain.POI_DANGER_RADIUS = 10
 BotBrain.POI_COMMIT = 0.5 -- a channel past this is finished even if it got busy
@@ -1113,7 +1114,19 @@ function BotBrain._poiTarget(
 			continue
 		end
 		local d = len(p.x - me.x, p.z - me.z)
-		if d > BotBrain.POI_SEEK or not BotBrain.inZone(view, p.x, p.z) then
+		-- (iteration 9) a rival's Cheese Vault heist pings squads from further away: an
+		-- unleashed bot squad answers the alert (BotBrain.HEIST_ANSWER studs)
+		local seek = BotBrain.POI_SEEK
+		if
+			human == nil
+			and (p.mode or def.mode) == "heist"
+			and p.state == "active"
+			and (p :: any).squad ~= nil
+			and (p :: any).squad ~= mySquad
+		then
+			seek = BotBrain.HEIST_ANSWER
+		end
+		if d > seek or not BotBrain.inZone(view, p.x, p.z) then
 			continue
 		end
 		if human and len(p.x - human.x, p.z - human.z) > BotBrain.POI_LEASH then

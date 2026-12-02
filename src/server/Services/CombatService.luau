@@ -236,7 +236,15 @@ local function syncPositions(now: number)
 		if not wx or not wz then
 			continue
 		end
-		guard:commit(id, wx, wz)
+		-- (iteration 9, team Gameplay) a small world push (a rock, < PUSH_SNAP; no snap below)
+		-- leaves the character where the client has it: the guard follows the accepted
+		-- sample, else the gap grows while the client walks on and turns into violations
+		-- (RuntimeSquads: a downed human crawling into a rock). Snaps re-place it below.
+		if verdict == "violation" then
+			guard:commit(id, wx, wz)
+		else
+			guard:commit(id, ax, az)
+		end
 		if px and pz and verdict == "ok" then
 			noteActivity(player, id, math.sqrt((wx - px) ^ 2 + (wz - pz) ^ 2), now)
 		end

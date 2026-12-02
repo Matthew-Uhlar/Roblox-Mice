@@ -241,6 +241,11 @@ T.describe("RuntimeSquads", function()
 				if p.squad == squadOfId[B1] and not p.dead then
 					p.protectUntil = (w.now or 0) + 1
 				end
+				if p.squad == fragileSquad then
+					-- (iteration 9) no Herd Formation buffs for the fragile squad: it must stay
+					-- fragile (the World treats it as always in a PvP exchange)
+					p.formPvpAt = w.now or 0
+				end
 			end
 		end)
 		Driver.scaleHeroHp(rt, function(_id, squad)

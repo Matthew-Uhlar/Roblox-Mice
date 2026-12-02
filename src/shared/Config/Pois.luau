@@ -186,7 +186,7 @@ Pois.ESCORT_RANGE = 10 -- heroes this close (plus the caravan radius) push it
 Pois.ESCORT_FX_EVERY = 0.5 -- s between position updates (Fx poi with x, z) while it moves
 
 -- ===== (iteration 9, team Gameplay) Cheese Vault heist (mode "heist", Combat/Pois) =====
--- A standing hero in the ring starts a CHANNEL-second heist for its squad (every squad
+-- A squad standing in the ring HEIST_ARM s starts a CHANNEL-second heist for its squad (every squad
 -- within HEIST_ALERT_RADIUS is alerted: a world ping). Progress only fills while at
 -- least one standing member of that squad is inside and no rival is (a rival inside
 -- holds it: the PvP hotspot). With no member inside for HEIST_GRACE s the heist fails
@@ -197,13 +197,14 @@ Pois.ESCORT_FX_EVERY = 0.5 -- s between position updates (Fx poi with x, z) whil
 -- a stall voucher each (poiReward.voucher: RunDirector -> RunWallet.addVoucher).
 -- Team Mesh model hook: obj_cheese_vault.
 Pois.HEIST_FROM_STAGE = 2
-Pois.HEIST_GRACE = 3
+Pois.HEIST_ARM = 1.5 -- s a squad stands inside before the heist starts
+Pois.HEIST_GRACE = 5
 Pois.HEIST_RETRY = 8
 Pois.HEIST_ALERT_RADIUS = 150
 Pois.HEIST_SURGE_EVERY = 5
 Pois.HEIST_SURGE_BASE = 3 -- mice per surge: BASE + stage (+ 1 elite from stage 3)
 Pois.HEIST_SURGE_RING = table.freeze({ 12, 18 }) -- studs from the vault centre
-Pois.HEIST_RINDS = 600 -- per squad member, x the rinds stage scale (RunShop.STAGE_SCALE)
+Pois.HEIST_RINDS = 900 -- per squad member, x the rinds stage scale (RunShop.STAGE_SCALE)
 Pois.HEIST_WHEY = 60 -- per squad member
 Pois.HEIST_VOUCHER_CHANCE = 0.35
 

@@ -953,12 +953,22 @@ local function updateHeist(w: any, e: any, dt: number, now: number)
 	local inside = inRangeOf(w, e, now)
 	if e.state ~= "active" then
 		if now < e.retryAt or #inside == 0 then
+			e.armSquad = nil
 			return
 		end
 		local sq, contested = soleSquad(inside)
 		setContested(w, e, contested)
-		if sq and not contested then
-			heistStart(w, e, sq, inside[1], now)
+		-- a squad arms it by standing inside HEIST_ARM s (no start by walking through)
+		if not sq or contested then
+			e.armSquad = nil
+		elseif e.armSquad ~= sq then
+			e.armSquad, e.armT = sq, 0
+		else
+			e.armT = (e.armT or 0) + dt
+			if e.armT >= Config.HEIST_ARM then
+				e.armSquad = nil
+				heistStart(w, e, sq, inside[1], now)
+			end
 		end
 		return
 	end
@@ -1505,6 +1515,8 @@ function Pois.update(w: any, dt: number, now: number)
 				if e.mode == "camp" and e.state == "active" then
 					e.pack = 0
 					complete(w, e, e.lastKiller or e.usedBy[1], true)
+				elseif e.mode == "heist" and e.robbers then
+					heistCarry(w, e, {}) -- (iteration 9) robbers may cloak again
 				end
 			end
 		end
