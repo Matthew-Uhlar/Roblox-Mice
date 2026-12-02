@@ -38,6 +38,7 @@ Formation.ROLES = table.freeze({
 	jumbo = "support",
 	fizzante = "support",
 	ele_phantom = "striker", -- (iteration 9, team Classes' assassin)
+	embertusk = "tank", -- (iteration 10, team Classes) the flame tank
 } :: { [string]: string })
 
 export type LinkDef = {

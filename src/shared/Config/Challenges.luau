@@ -54,6 +54,7 @@ local CLASSES = {
 	{ "elephaid", "Elephaid" },
 	{ "trunkillery", "Trunktillery" }, -- the display name (Classes.luau)
 	{ "ele_phantom", "Ele-Phantom" }, -- (iteration 9, team Classes): challenge 35
+	{ "embertusk", "Embertusk" }, -- (iteration 10, team Classes): challenge 36
 }
 
 local list: { ChallengeDef } = {}

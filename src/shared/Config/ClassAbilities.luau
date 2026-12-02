@@ -45,6 +45,11 @@
 --   (iteration 9, team Classes) Ele-Phantom
 --   cloak   duration = cloak time, cloakSpeed = x move speed while cloaked; area > 0 (ascended)
 --           also cloaks squadmates within `area`. Rules / counters: Combat/Weapons `cloak`
+--   (iteration 10, team Classes) status effects and Embertusk
+--   any     burn / chill = status stacks each hit applies (Combat/World.applyStatus): the
+--           cast's own hits, its zones, projectiles and delayed hits
+--   heatshield  duration, guard = less damage taken (heroes: Weapons.HEAT_PVP_MAX), and a
+--           pulse every Weapons.HEAT_TICK: damage to everything within area (+ burn stacks)
 -- Ids are global and stable (saved in profiles): "<classId>_<slug>".
 --
 -- (iteration 6) Unlock gates: base L1, alternates L5 / L15, then ADVANCED: class level
@@ -96,6 +101,7 @@ local BASE_IDS: { [string]: string } = {
 	elephaid = "elephaid_lifeline",
 	trunkillery = "trunkillery_dig_in",
 	ele_phantom = "ele_phantom_fade", -- (iteration 9, team Classes)
+	embertusk = "embertusk_heat_shield", -- (iteration 10, team Classes)
 }
 
 local ALTERNATES: { [string]: { AbilityDef } } = {
@@ -123,15 +129,18 @@ local ALTERNATES: { [string]: { AbilityDef } } = {
 	},
 	ele_fonte = {
 		{
+			-- (iteration 10, team Classes) the frost variant: Tidal Pool now chills (same id)
 			id = "ele_fonte_tidal_pool",
 			kind = "puddle",
-			name = "Tidal Pool",
-			description = "Flood a spot with churning water that hurts every mouse inside.",
+			name = "Frost Tide",
+			description = "Flood a spot with icy water that hurts and Chills everything inside "
+				.. "(slow, stacks to 3; heroes at most 20%).",
 			cooldown = 9,
-			damage = 6,
+			damage = 5,
 			area = 11,
 			distance = 35,
 			duration = 5,
+			chill = 1,
 		},
 		{
 			id = "ele_fonte_riptide",
@@ -379,6 +388,33 @@ local ALTERNATES: { [string]: { AbilityDef } } = {
 			area = 9,
 			distance = 25,
 			duration = 4,
+		},
+	},
+	-- (iteration 10, team Classes) Embertusk
+	embertusk = {
+		{
+			id = "embertusk_cinder_charge",
+			kind = "dash",
+			name = "Cinder Charge",
+			description = "Charge through the crowd on a trail of cinders: every mouse in the way takes 2 Burn.",
+			cooldown = 9,
+			damage = 26,
+			area = 5,
+			distance = 22,
+			duration = 0.4,
+			burn = 2,
+		},
+		{
+			id = "embertusk_magma_pool",
+			kind = "puddle",
+			name = "Magma Pool",
+			description = "Spit a pool of magma that scorches and keeps stacking Burn for 4 s.",
+			cooldown = 10,
+			damage = 3,
+			area = 9,
+			distance = 26,
+			duration = 4,
+			burn = 1,
 		},
 	},
 }
@@ -961,6 +997,58 @@ local ADVANCED: { [string]: { AbilityDef } } = {
 			area = 20,
 			duration = 6,
 			cloakSpeed = 1.2,
+		},
+	},
+	-- (iteration 10, team Classes) Embertusk: L25, P3, P10, ascended
+	embertusk = {
+		{
+			id = "embertusk_flare_ring",
+			kind = "ring",
+			name = "Flare Ring",
+			description = "Stamp out a ring of flame around you: one heavy blast that adds 2 Burn.",
+			cooldown = 9,
+			damage = 30,
+			area = 12,
+			duration = 0,
+			burn = 2,
+		},
+		{
+			id = "embertusk_molten_leap",
+			kind = "leap",
+			name = "Molten Leap",
+			description = "Leap onto the aim point and land in a splash of molten rock that adds 3 Burn.",
+			cooldown = 10,
+			damage = 32,
+			area = 9,
+			distance = 24,
+			duration = 0.5,
+			burn = 3,
+		},
+		{
+			id = "embertusk_kindle_mark",
+			kind = "mark",
+			name = "Kindle Mark",
+			description = "Mark a crowd with embers; a moment later every marked mouse flares up and takes 2 Burn.",
+			cooldown = 10,
+			damage = 30,
+			area = 11,
+			distance = 30,
+			duration = 1.4,
+			burn = 2,
+		},
+		{
+			id = "embertusk_inferno_bastion",
+			kind = "heatshield",
+			name = "Inferno Bastion",
+			ascended = true,
+			description = "Ascended: blast the crowd back and burn white-hot for 5 s: 45% less damage "
+				.. "(20% from heroes), pulses within 13 studs add 2 Burn.",
+			cooldown = 16,
+			damage = 9,
+			area = 13,
+			duration = 5,
+			guard = 0.45,
+			burn = 2,
 		},
 	},
 }

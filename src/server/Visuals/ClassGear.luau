@@ -64,6 +64,7 @@ local DEFAULT_ACCENT: { [string]: Color3 } = {
 	elephaid = rgb(220, 50, 60), -- red cross
 	trunkillery = rgb(110, 115, 70), -- olive drab
 	ele_phantom = rgb(140, 90, 200), -- (iteration 9, team Classes) violet
+	embertusk = rgb(255, 110, 40), -- (iteration 10, team Classes) ember orange (gear: team Mesh)
 }
 
 function ClassGear.colors(classId: string, skinId: string?): Colors

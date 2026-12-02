@@ -10,6 +10,10 @@
 --                                               that carry both looks
 -- iteration 9: face pieces (lids, brows, mouths; MeshData cond) carry the
 -- attribute FaceCond; each client shows the expression (BotAnimator + Visuals/Face).
+-- (iteration 10, team Mesh) MeshSuit.body also adds the class's suit layer
+-- (Shared.Config.HeroLooks[ClassId].suit, e.g. suit_embertusk) when the model's
+-- ClassId attribute names one: pieces "Mesh_Suit_<piece>" on the body / head
+-- bones (MeshSet "mesh": Classic hides them with the rest of the mesh look).
 --
 -- The mesh pieces are ADDED next to the part body: every replaced part gets
 -- attribute MeshSet = "parts", every mesh piece MeshSet = "mesh", and the model
@@ -170,6 +174,7 @@ function MeshSuit.body(model: Model): boolean
 		end
 		setup(p, name, model, e.color)
 	end
+	MeshSuit.suit(model)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") and MeshSuit.BODY_PARTS[d.Name] and d:GetAttribute("MeshSet") == nil then
 			d:SetAttribute("MeshSet", "parts")
@@ -177,6 +182,35 @@ function MeshSuit.body(model: Model): boolean
 	end
 	CollectionService:AddTag(model, MeshSuit.TAG)
 	return true
+end
+
+-- (iteration 10, team Mesh) the suit layer of the model's class (attribute
+-- ClassId -> Config.HeroLooks[id].suit), in hero_elephant's frame. Returns the
+-- pieces added ({} when the class has none or the mesh is not loaded).
+function MeshSuit.suit(model: Model): { BasePart }
+	local classId = model:GetAttribute("ClassId")
+	local looks = config("HeroLooks")
+	local look = if type(classId) == "string" and looks then looks[classId] else nil
+	local set = if type(look) == "table" and type(look.suit) == "string" then pieces(look.suit) else nil
+	if not set then
+		return {}
+	end
+	local out = {}
+	for name, e in set do
+		local p = e.part :: BasePart
+		p.Size = e.size
+		p.CFrame = CFrame.new(e.center)
+		p:SetAttribute("Bone", e.bone)
+		setup(p, "Suit_" .. name, model, e.color)
+		if e.neon then
+			p.Material = Enum.Material.Neon
+			pcall(function()
+				(p :: any).TextureID = ""
+			end)
+		end
+		table.insert(out, p)
+	end
+	return out
 end
 
 -- The class weapon mesh in ClassGear's grip space (grip CFrame, size s); the

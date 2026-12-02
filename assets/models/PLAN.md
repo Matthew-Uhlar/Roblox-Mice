@@ -70,6 +70,19 @@ the Rind Gate, the gate during the Extraction window), `obj_cheese_vault`
 (MeshDress, scale 1 in the bunker's facing), `wpn_ele_phantom`. Cloak shimmer
 helper: client `Visuals/Cloak`.
 
+**Iteration 10 meshes and runtime (team Mesh).** Ability VFX meshes `vfx_bolt /
+vfx_cone / vfx_shield / vfx_ember / vfx_frost` (kind `vfx`, one `body` piece, drawn
+flat Neon in the ability colour by client `Visuals/AbilityMeshes`: pooled, at most 64
+/ 24 / 0 live for Effects full / reduced / off, halved on low-spec): hero shots are
+comets, cone attacks (hero gust / thrust, boss cone strikes) a fan, Riposte and
+Embertusk's Heat Shield a faceted shell, and Fx `status` (burn / chill, `n` or
+`stacks`, `id` hero / `eid` enemy) embers or frost on the target. Boss attack clips:
+client `Visuals/BossAnim` (wind-up / strike / recover keys per telegraph clip, per
+boss pieces). Embertusk: `wpn_embertusk`, `suit_embertusk` (a layer over
+hero_elephant, added by server `MeshSuit.suit` from `Config/HeroLooks`) and the
+emblem `ui_class_embertusk` (Image). Per-biome lighting: `Config/BiomeLighting`
+applied by client `Visuals/BiomeLighting` on the Lighting `Mood` attribute.
+
 ## How a generated mesh reaches the game
 
 1. Generate an image from the prompt below, then image-to-3D, and export `.glb`

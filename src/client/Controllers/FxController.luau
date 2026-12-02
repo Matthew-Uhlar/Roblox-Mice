@@ -99,6 +99,11 @@ local V4: any = {
 	OTHER_SCALE = 0.6, -- other heroes' damage numbers: 60% size
 	OTHER_ALPHA = 0.4, -- ... at 0.4 transparency
 	buildMod = nil, -- iteration 6: Controllers/BuildRenderer (lazy; false = missing)
+	-- (iteration 10, team Mesh) pooled ability VFX meshes + burn / chill status
+	-- visuals (Visuals/AbilityMeshes) and the per-biome lighting (Visuals/BiomeLighting)
+	AM = visualModule("AbilityMeshes"),
+	heatStop = {} :: { [number]: () -> () }, -- Heat Shield auras by caster id (heat_end)
+	BiomeLighting = visualModule("BiomeLighting"),
 }
 -- iteration 6: forwards a build Fx to Controllers/BuildRenderer.handleFx.
 V4.toBuild = function(ev: any)
@@ -196,6 +201,9 @@ local ABILITY_COLORS: { [string]: Color3 } = {
 	cloak = Color3.fromRGB(150, 120, 230),
 	cloak_end = Color3.fromRGB(150, 120, 230),
 	cloak_refused = Color3.fromRGB(235, 90, 70),
+	-- (iteration 10, team Mesh) Embertusk's Heat Shield (ember bubble + vfx_shield)
+	heatshield = Color3.fromRGB(255, 120, 40),
+	heat_end = Color3.fromRGB(255, 120, 40),
 }
 
 ----------------------------------------------------------------------
@@ -511,7 +519,17 @@ end
 -- Projectiles, crumbs and pickups (bulk-moved each frame)
 ----------------------------------------------------------------------
 
-type Proj = { part: BasePart, x: number, z: number, vx: number, vz: number, ttl: number, hostile: boolean }
+type Proj = {
+	part: BasePart,
+	x: number,
+	z: number,
+	vx: number,
+	vz: number,
+	ttl: number,
+	hostile: boolean,
+	mesh: BasePart?, -- (iteration 10, team Mesh) vfx_bolt over the ball (the ball keeps the trail)
+	yaw: number,
+}
 local projs: { [any]: Proj } = {}
 local projCount = 0
 local projSeq = 0
@@ -636,6 +654,10 @@ local function releaseProj(key: any)
 	local pr = projs[key]
 	if pr then
 		putProjPart(pr.part)
+		if pr.mesh and V4.AM then
+			V4.AM.put(pr.mesh) -- (iteration 10, team Mesh)
+			pr.mesh = nil
+		end
 		projs[key] = nil
 		projCount -= 1
 	end
@@ -655,6 +677,7 @@ local function onProj(ev: any)
 		existing.x, existing.z = x, z
 		existing.vx, existing.vz = num(ev.vx, 0), num(ev.vz, 0)
 		existing.ttl = num(ev.ttl, 1)
+		existing.yaw = math.atan2(-existing.vx, -existing.vz) -- (iteration 10, team Mesh)
 		return
 	end
 	if projCount >= CAP.proj then
@@ -685,6 +708,12 @@ local function onProj(ev: any)
 		end
 	end
 	local p = getProjPart(size, color, x, z)
+	-- (iteration 10, team Mesh) hero shots: a vfx_bolt comet (enemy shots keep
+	-- the plain red balls: readability); the ball stays, invisible, for the trail
+	local mesh = if not hostile and V4.AM then V4.AM.get("bolt", color, math.max(size, 0.8)) else nil
+	if mesh then
+		p.Transparency = 1
+	end
 	projs[key] = {
 		part = p,
 		x = x,
@@ -693,6 +722,8 @@ local function onProj(ev: any)
 		vz = num(ev.vz, 0),
 		ttl = math.clamp(num(ev.ttl, 1), 0, 10),
 		hostile = hostile,
+		mesh = mesh,
+		yaw = math.atan2(-num(ev.vx, 0), -num(ev.vz, 0)),
 	}
 	projCount += 1
 end
@@ -1591,6 +1622,67 @@ local function timed(
 	})
 end
 
+-- (iteration 10, team Mesh) a vfx_cone fan sweeping out from (x, z) toward
+-- (dx, dz): radius r, full arc `arc` (rad); grows in, then fades over `life`.
+-- Nothing when the mesh is unavailable (Effects off, Classic, not loaded).
+V4.meshCone = function(
+	x: number,
+	z: number,
+	dx: number,
+	dz: number,
+	r: number,
+	arc: number,
+	color: Color3,
+	life: number
+)
+	local AM = V4.AM
+	if not AM or r <= 0.5 then
+		return
+	end
+	local size = AM.coneSize(r, arc)
+	local p = if size then AM.get("cone", color, 1) else nil
+	if not p or not size then
+		return
+	end
+	p.Size = size
+	p.Transparency = 0.3
+	local base = CFrame.new(x, V4.gy(x, z) + 0.15, z) * CFrame.Angles(0, math.atan2(-dx, -dz), 0)
+	timed(life, nil, function(t)
+		local f = math.clamp(t / (life * 0.35), 0.2, 1)
+		p.Size = Vector3.new(size.X * f, size.Y, size.Z * f)
+		p.CFrame = base * CFrame.new(0, size.Y / 2, -size.Z * f / 2)
+		p.Transparency = 0.3 + 0.7 * (t / life)
+	end, function()
+		AM.put(p)
+	end)
+end
+
+-- (iteration 10, team Mesh) Fx `status` (Combat/World applyStatus): burn embers
+-- / chill frost on a hero (`id`) or a mouse / boss (`eid`); Visuals/AbilityMeshes.
+V4.locate = function(id: number?, eid: number?): (number?, number?, number?)
+	if id then
+		local root = characterRoot(id)
+		if root then
+			local pos = root.Position
+			return pos.X, V4.gy(pos.X, pos.Z), pos.Z
+		end
+	end
+	if eid then
+		local h = horde()
+		if h and h.position then
+			local x, z = h.position(eid)
+			if x and z then
+				return x, V4.gy(x, z), z
+			end
+		end
+	end
+	return nil, nil, nil
+end
+if V4.AM then
+	V4.AM.setLowSpec(LOW)
+	V4.AM.setLocator(V4.locate)
+end
+
 -- Impact flash where a telegraphed boss strike lands (line / cone / circle).
 local function onStrike(ev: any)
 	local x, z = num(ev.x, 0), num(ev.z, 0)
@@ -1612,6 +1704,7 @@ local function onStrike(ev: any)
 		parts = fanParts(dx, dz, r, toRadians(ev.angle, 50), if LOW then 4 else 7, COLORS.strike, 0.15)
 		placeFan(parts, x, z, r)
 		shake(x, z, 0.5)
+		V4.meshCone(x, z, dx, dz, r, toRadians(ev.angle, 50), COLORS.strike, 0.35) -- (iteration 10, team Mesh)
 	else
 		local p = getPart(Enum.PartType.Cylinder, Vector3.new(0.3, 2 * r, 2 * r), COLORS.strike, 0.1, true)
 		p.CFrame = discCFrame(x, z, GROUND_Y + 0.1)
@@ -1779,13 +1872,31 @@ end
 
 -- Ability auras that stay on the caster: Riposte shield bubble, Updraft hover ring.
 local function abilityAura(id: number, kind: string, dur: number, r: number, color: Color3)
+	local stopped = false
+	local heat = kind == "heatshield"
+	if heat then -- (iteration 10, team Mesh) Embertusk's Heat Shield: an ember bubble
+		kind = "shield"
+		V4.heatStop[id] = function() -- (heat_end: dropped early)
+			stopped = true
+		end
+	end
 	local shape = if kind == "shield" then Enum.PartType.Ball else Enum.PartType.Cylinder
 	local p = getPart(shape, Vector3.one * 0.2, color, 0.75, true)
+	-- (iteration 10, team Mesh) a faceted vfx_shield shell round the bubble
+	local shell = if kind == "shield" and V4.AM then V4.AM.get("shield", color, 3.6) else nil
 	timed(dur, nil, function(t)
 		local root = characterRoot(id)
-		if not root then
+		if not root or stopped then
 			p.CFrame = PARK
+			if shell then
+				shell.CFrame = PARK
+			end
 			return
+		end
+		if shell then
+			local fadeS = math.clamp((dur - t) / 0.25, 0, 1) * math.clamp(t / 0.15, 0, 1)
+			shell.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, t * 0.6, 0)
+			shell.Transparency = 1 - 0.55 * fadeS
 		end
 		local pos = root.Position
 		local fade = math.clamp((dur - t) / 0.25, 0, 1)
@@ -1801,6 +1912,12 @@ local function abilityAura(id: number, kind: string, dur: number, r: number, col
 		end
 	end, function()
 		putPart(p)
+		if shell and V4.AM then
+			V4.AM.put(shell)
+		end
+		if heat and not stopped then
+			V4.heatStop[id] = nil
+		end
 	end)
 end
 
@@ -1891,6 +2008,16 @@ local function classAbilityFx(kind: string, x: number, z: number, r: number, col
 		local sq = V4.squad() -- iteration 9: Ele-Phantom (Controllers/SquadFx, at the caster)
 		if sq then
 			sq.ability(kind, _ev)
+		end
+	elseif kind == "heatshield" then -- (iteration 10, team Mesh) Embertusk raises the Heat Shield
+		Particles.burst("flame", at, if LOW then 6 else 14)
+		Particles.burst("spark", at + Vector3.new(0, 1.5, 0), if LOW then 4 else 10, color)
+	elseif kind == "heat_end" then -- (iteration 10, team Mesh) the shield drops (no x / z: at the hero)
+		local id = tonumber(_ev.id)
+		local stop = id and V4.heatStop[id]
+		if stop then
+			V4.heatStop[id] = nil
+			stop()
 		end
 	elseif kind == "repair" then -- Tinkerphant's Repair Pulse: a green wrench wave
 		local green = Color3.fromRGB(110, 235, 120)
@@ -4016,6 +4143,12 @@ local handlers: { [string]: (any) -> () } = {
 		end
 	end,
 	down = onDown,
+	-- (iteration 10, team Mesh) burn / chill status visuals (V4.locate, Visuals/AbilityMeshes)
+	status = function(ev)
+		if V4.AM then
+			V4.AM.status(ev)
+		end
+	end,
 	revive = function(ev)
 		local userId = tonumber(ev.id)
 		if not userId then
@@ -4049,7 +4182,7 @@ local handlers: { [string]: (any) -> () } = {
 		end
 		-- iteration 7: lance / tether / anchor draw their own shapes (r is a range there)
 		-- iteration 9: cloak kinds have no x/z (SquadFx draws them at the caster)
-		if not V4.CLS7[kind] and not V4.CLOAK[kind] then
+		if not V4.CLS7[kind] and not V4.CLOAK[kind] and kind ~= "heat_end" then
 			expandingDisc(x, z, r, color, 0.4, 0.3)
 		end
 		if kind == "burst" or kind == "field" then
@@ -4057,7 +4190,7 @@ local handlers: { [string]: (any) -> () } = {
 		end
 		local id = tonumber(ev.id)
 		local dur = num(ev.dur, 0)
-		if id and dur > 0 and (kind == "shield" or kind == "hover") then
+		if id and dur > 0 and (kind == "shield" or kind == "hover" or kind == "heatshield") then
 			abilityAura(id, kind, math.min(dur, 10), r, color)
 		end
 		if id and BotAnimator then
@@ -4100,6 +4233,9 @@ local handlers: { [string]: (any) -> () } = {
 				HeroFx.swoosh(x, z, dx, dz, r, arc, tint)
 			end
 			HeroFx.attack(id, if cone then "cone" else "melee", dx, dz)
+		end
+		if cone then -- (iteration 10, team Mesh) the cone's mesh fan
+			V4.meshCone(x, z, dx, dz, r, arc, memberColor(id) or COLORS.cream, 0.25)
 		end
 		local parts = fanParts(dx, dz, r, arc, if LOW then 3 else 6, COLORS.cream, 0.35)
 		placeFan(parts, x, z, r)
@@ -4159,6 +4295,9 @@ local moveCFrames: { CFrame } = {}
 local function render(dt: number)
 	local count = 0
 	local now = os.clock()
+	if V4.AM then
+		V4.AM.step(dt) -- (iteration 10, team Mesh) status embers / frost
+	end
 
 	for key, pr in projs do
 		pr.ttl -= dt
@@ -4170,6 +4309,12 @@ local function render(dt: number)
 			count += 1
 			moveParts[count] = pr.part
 			moveCFrames[count] = CFrame.new(pr.x, PROJ_Y, pr.z)
+			local mesh = pr.mesh
+			if mesh then -- (iteration 10, team Mesh) the comet faces its travel, rolling
+				count += 1
+				moveParts[count] = mesh
+				moveCFrames[count] = CFrame.new(pr.x, PROJ_Y, pr.z) * CFrame.Angles(0, pr.yaw, now * 9)
+			end
 		end
 	end
 
@@ -4381,6 +4526,9 @@ function FxController.clearWorld()
 	if V4.TalentFx then
 		pcall(V4.TalentFx.clear) -- (iteration 6, team Talents)
 	end
+	if V4.AM then
+		pcall(V4.AM.clear) -- (iteration 10, team Mesh)
+	end
 	for key in projs do
 		releaseProj(key)
 	end
@@ -4468,6 +4616,13 @@ function FxController.init()
 	if V4.Juice then
 		V4.Juice.setLowSpec(LOW)
 	end
+	-- (iteration 10, team Mesh) per-biome Lighting / Atmosphere / ColorCorrection
+	if V4.BiomeLighting then
+		local ok, err = pcall(V4.BiomeLighting.init, LOW)
+		if not ok then
+			warn("[Trunkfall] BiomeLighting.init failed: " .. tostring(err))
+		end
+	end
 	-- iteration 5 Phase B #3: the saved Effects setting, applied live
 	table.insert(connections, {
 		Disconnect = State.subscribe("gfx", function()
@@ -4480,6 +4635,9 @@ function FxController.init()
 			end
 			if V4.TalentFx and V4.TalentFx.setFx then
 				V4.TalentFx.setFx(fx) -- (iteration 6, team Talents)
+			end
+			if V4.AM then
+				V4.AM.setFx(fx) -- (iteration 10, team Mesh)
 			end
 		end, true),
 	})

@@ -178,6 +178,13 @@ G.UNIQUES = {
 		"As Ele-Phantom: +25% damage on your first hit out of cloak.",
 		"ele_phantom"
 	),
+	-- (iteration 10, team Classes)
+	u(
+		"u_embertusk",
+		"Hearthstone",
+		"As Embertusk: 1% less damage from mice for every mouse around you (Kindled Hide).",
+		"embertusk"
+	),
 	u("u_cooldowns", "Quick Wits", "Ability cooldowns -10%."),
 	u("u_stride", "Fleet Hooves", "+6% move speed."),
 	u("u_glass_tusk", "Glass Tusk", "-15% max HP, +20% damage to mice and bosses."),

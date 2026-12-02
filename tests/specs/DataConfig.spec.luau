@@ -226,8 +226,8 @@ T.describe("Config/Shop", function()
 		end
 		T.eq(
 			found,
-			9,
-			"9 paid classes (iteration 6: + Tinkerphant; iteration 7: + 3; iteration 9: + Ele-Phantom)"
+			10,
+			"10 paid classes (iteration 6: + Tinkerphant; iteration 7: + 3; iteration 9: + Ele-Phantom; iteration 10: + Embertusk)"
 		)
 	end)
 	T.it("has unique item ids and positive prices", function()

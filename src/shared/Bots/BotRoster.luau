@@ -72,6 +72,7 @@ BotRoster.CLASS_ROLES = {
 	elephaid = "support",
 	trunkillery = "ranged",
 	ele_phantom = "ranged", -- (iteration 9, team Classes) the damage seat (Formation: "striker")
+	embertusk = "tank", -- (iteration 10, team Classes) the flame tank
 } :: { [string]: string }
 
 -- Used only when Config/Classes is missing or has no free classes.

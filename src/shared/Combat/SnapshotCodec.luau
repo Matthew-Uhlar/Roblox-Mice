@@ -18,6 +18,8 @@
 --                         bits4-5 size step (0..3): drawn size = base x (1 + step * SIZE_STEP),
 --                         so elites (x1.3) and Big Cheese elites (x1.6 / x1.95) look as big
 --                         as they hit. Older readers ignore bits 4-5 (VERSION stays 1).
+--                         (iteration 10, team Classes) bit6 burning, bit7 chilled
+--                         (Combat/World status effects; BURN_BIT / CHILL_BIT).
 --
 -- UnreliableRemoteEvent payloads over ~900 bytes are dropped, so the server sends
 -- encodeChunks(..., 850): each chunk is self-contained (93 entries max). Clients merge
@@ -55,6 +57,9 @@ end
 SnapshotCodec.SIZE_BIT = 16
 SnapshotCodec.SIZE_STEP = 1 / 3
 SnapshotCodec.SIZE_MAX_STEP = 3
+-- (iteration 10, team Classes) status flags (Combat/World burn / chill)
+SnapshotCodec.BURN_BIT = 64
+SnapshotCodec.CHILL_BIT = 128
 
 -- Flag bits (0, 16, 32 or 48) for an enemy drawn at `scale` x its kind's base radius.
 function SnapshotCodec.sizeBits(scale: number): number

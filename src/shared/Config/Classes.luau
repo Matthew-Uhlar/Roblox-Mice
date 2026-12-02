@@ -1,6 +1,7 @@
 --!strict
 -- The 12 playable elephants (GDD §4; Tinkerphant is iteration 6; Ele Vation, Elephaid and
--- Trunkillery are iteration 7; Ele-Phantom is iteration 9). Pure data, loads in Lune.
+-- Trunkillery are iteration 7; Ele-Phantom is iteration 9; Embertusk is iteration 10).
+-- Pure data, loads in Lune.
 --
 -- Conventions (Team A):
 --   * `baseStats` are ABSOLUTE overrides on top of Stats.DEFAULT (so Elephante's
@@ -37,6 +38,7 @@ Classes.ORDER = {
 	"elephaid",
 	"trunkillery",
 	"ele_phantom", -- (iteration 9, team Classes)
+	"embertusk", -- (iteration 10, team Classes)
 }
 
 Classes.DEFAULT_ID = "elephante"
@@ -446,6 +448,46 @@ local defs: { [string]: ClassDef } = {
 			cloakSpeed = 1.15,
 		},
 		passiveText = "Ambush: your first hit out of cloak deals +60% damage (+25% at most against heroes); +6% move speed.",
+	},
+	-- (iteration 10, team Classes) docs/iter/10/PLAN.md §A: the short-range flame tank. Cheese
+	-- or the stomp track only (noPassUnlock). Burn / chill: Combat/World status effects;
+	-- Heat Shield: Combat/Weapons `heatshield`.
+	embertusk = {
+		id = "embertusk",
+		name = "Embertusk",
+		role = "Flame Tank",
+		description = "A soot-black bull with glowing tusks and a cinder bellows. Sets the crowd alight up close.",
+		color = { 120, 60, 40 },
+		unlockCost = 6000,
+		noPassUnlock = true,
+		baseStats = { maxHp = 130, armor = 2, crowdGuard = 0.03, burnPower = 1 },
+		weapon = {
+			kind = "cone",
+			damage = 8,
+			cooldown = 0.5,
+			range = 12,
+			count = 1,
+			speed = 0,
+			pierce = 99,
+			area = 55,
+			knockback = 1,
+			pvpMult = 1.05, -- (CombatTtk) a short reach: it has to hit hard once it gets there
+			burn = 1, -- Burn stack per hit (Combat/World.applyStatus)
+		},
+		ability = {
+			kind = "heatshield",
+			name = "Heat Shield",
+			description = "Glow white-hot for 4 s: take 35% less damage (20% from heroes) and scorch everything "
+				.. "within 9 studs twice a second, adding Burn.",
+			cooldown = 12,
+			damage = 6,
+			area = 9,
+			duration = 4,
+			guard = 0.35,
+			burn = 1,
+		},
+		passiveText = "Kindled Hide: 3% less damage from mice for every mouse within 10 studs (up to 24%); "
+			.. "+30% max HP, +2 armour. Your flames stack Burn on mice and rivals.",
 	},
 }
 

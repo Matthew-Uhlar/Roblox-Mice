@@ -209,6 +209,20 @@ export type HitOpts = {
 	pvpScale: number?, -- (iteration 7) x damage to heroes (Steady Trunk beyond STEADY_PVP_MAX, set at fire)
 }
 
+-- (iteration 10, team Classes) the hitter's status stacks: `p.hitStatus` is the weapon def
+-- while the weapon fires, the ability def while it is cast, and the captured def for its
+-- zones, projectiles and delayed hits (World). Fields `burn` / `chill` = stacks per hit.
+local function applyHitStatus(w: any, p: any, t: any, hs: any)
+	local b = hs.burn
+	if b and b > 0 then
+		w:applyStatus(t, "burn", b, p)
+	end
+	local c = hs.chill
+	if c and c > 0 then
+		w:applyStatus(t, "chill", c, p)
+	end
+end
+
 -- PvP: one damage instance from player p to enemy-squad hero h. No crit, no
 -- knockback; World applies PVP_MULT, spawn protection, safe zones and resists.
 function Weapons.hitHero(w: any, p: any, h: any, base: number, opts: HitOpts?): number
@@ -238,6 +252,10 @@ function Weapons.hitHero(w: any, p: any, h: any, base: number, opts: HitOpts?): 
 	end
 	local s = p.stats
 	local now = w.now
+	local hs = p.hitStatus -- (iteration 10, team Classes) burn / chill stacks (World.applyStatus)
+	if hs and type(w.applyStatus) == "function" then
+		applyHitStatus(w, p, h, hs)
+	end
 	local burn = n(s.burnDps, 0)
 	if burn > 0 and not h.dead then
 		local burning = (h.burnUntil or 0) > now
@@ -303,6 +321,10 @@ function Weapons.hit(w: any, p: any, e: any, base: number, opts: HitOpts?): numb
 	local dealt = w:damageEnemy(e, amount, p, crit, opts and opts.fromExplosion)
 	if dealt <= 0 then
 		return 0
+	end
+	local hs = p.hitStatus -- (iteration 10, team Classes) burn / chill stacks (World.applyStatus)
+	if hs and e.alive and type(w.applyStatus) == "function" then
+		applyHitStatus(w, p, e, hs)
 	end
 	-- v2 gear (hot path: plain field reads, nothing extra without gear)
 	local burn = s.burnDps
@@ -640,7 +662,10 @@ function Weapons.update(w: any, p: any, _dt: number, now: number)
 		d = Weapons.stanceDerived(w, p, d, now) -- (iteration 7) Dig In / Steady Trunk
 		local fire = FIRE[p.weapon.kind]
 		p.firePvpScale = (d :: any).pvpScale -- sweeps hitting heroes during this fire
+		local wd = p.weapon -- (iteration 10, team Classes) weapon burn / chill stacks per hit
+		p.hitStatus = if wd.burn or wd.chill then wd else nil
 		local fired = fire ~= nil and fire(w, p, d, now)
+		p.hitStatus = nil
 		p.firePvpScale = nil
 		if fired then
 			p.weaponReadyAt = now + d.cooldown
@@ -1341,6 +1366,9 @@ function Weapons.updateStance(w: any, p: any, now: number)
 	if p.cloak then
 		Weapons.updateCloak(w, p, now) -- (iteration 9, team Classes)
 	end
+	if p.heat then
+		Weapons.updateHeat(w, p, now) -- (iteration 10, team Classes)
+	end
 	local st = p.stats.steadyAim
 	if st and st > 0 then
 		local on = Weapons.steady(p, now)
@@ -1767,6 +1795,105 @@ ABILITY.cloak = function(w, p, a, _aimX, _aimZ, now, replay)
 end
 -- (end iteration 9, team Classes)
 
+-- (iteration 10, team Classes) Embertusk `heatshield` ------------------------------------------
+-- Heat Shield: for `duration` s the caster takes `guard` less damage (from heroes at most
+-- HEAT_PVP_MAX) and pulses every HEAT_TICK: `damage` to everything within `area` (x areaMult),
+-- each pulse hit adding `burn` stacks (World.applyStatus). Recasting refreshes it. Going
+-- down ends it. Fx (t = "ability", id = caster):
+--   {kind="heatshield", x, z, r, dur, guard, ascended?}   raised (follows the hero)
+--   {kind="heat_end", reason}                              "expired" | "down"
+Weapons.HEAT_TICK = 0.5
+Weapons.HEAT_PVP_MAX = 0.2
+
+function Weapons.heated(p: any, now: number): boolean
+	local h = p.heat
+	return h ~= nil and now < h.untilT
+end
+
+-- Damage-taken reduction of an active Heat Shield (0 = none).
+function Weapons.heatGuard(p: any, now: number, pvp: boolean): number
+	local h = p.heat
+	if not h or now >= h.untilT then
+		return 0
+	end
+	local g = math.clamp(h.guard, 0, 0.8)
+	return if pvp then math.min(g, Weapons.HEAT_PVP_MAX) else g
+end
+
+function Weapons.endHeat(w: any, p: any, reason: string?)
+	if not p.heat then
+		return
+	end
+	p.heat = nil
+	w:emit({ t = "ability", id = p.id, kind = "heat_end", reason = reason or "down" })
+end
+
+local function heatPulse(w: any, p: any, h: any)
+	local prev = p.hitStatus
+	p.hitStatus = h.src
+	local function visit(e: any)
+		Weapons.hit(w, p, e, h.dmg, nil)
+	end
+	if h.dmg > 0 then
+		w:forEnemiesInCircle(p.x, p.z, h.r, visit)
+		foesInCircle(w, p, p.x, p.z, h.r, visit)
+	end
+	p.hitStatus = prev
+end
+
+function Weapons.updateHeat(w: any, p: any, now: number)
+	local h = p.heat
+	if now >= h.untilT then
+		Weapons.endHeat(w, p, "expired")
+		return
+	end
+	if now >= h.nextTick then
+		h.nextTick = math.max(h.nextTick + Weapons.HEAT_TICK, now)
+		heatPulse(w, p, h)
+	end
+end
+
+ABILITY.heatshield = function(w, p, a, _aimX, _aimZ, now, replay)
+	local s = p.stats
+	local r = n(a.area, 9) * n(s.areaMult, 1)
+	local dmg = n(a.damage, 0) * n(s.damageMult, 1)
+	if replay then
+		-- an echo / Cataclysm repeat: one extra pulse, no second shield
+		if p.heat then
+			heatPulse(w, p, p.heat)
+		end
+		return
+	end
+	local dur = n(a.duration, 4)
+	p.heat = {
+		untilT = now + dur,
+		guard = n(a.guard, 0.3),
+		r = r,
+		dmg = dmg,
+		src = if a.burn or a.chill then a else nil,
+		nextTick = now,
+	}
+	w:emit({
+		t = "ability",
+		id = p.id,
+		kind = "heatshield",
+		x = p.x,
+		z = p.z,
+		r = r,
+		dur = dur,
+		guard = p.heat.guard,
+		ascended = asc(a),
+	})
+	if asc(a) then
+		-- Inferno Bastion: the raise blasts mice back
+		w:forEnemiesInCircle(p.x, p.z, r, function(e: any)
+			local dx, dz = unit(e.x - p.x, e.z - p.z)
+			w:knockEnemy(e, dx, dz, 6)
+		end)
+	end
+end
+-- (end iteration 10, team Classes)
+
 function Weapons.abilityCooldown(stats: PlayerStats, a: AbilityDef): number
 	return math.max(0.5, n(a.cooldown, 8) * n(stats.cooldownMult, 1))
 end
@@ -1791,7 +1918,10 @@ function Weapons.useAbility(
 		return false
 	end
 	p.castRefused = nil
+	local prevHs = p.hitStatus -- (iteration 10, team Classes) the ability's burn / chill stacks
+	p.hitStatus = if a.burn or a.chill then a else nil
 	fn(w, p, a, aimX, aimZ, now, replay)
+	p.hitStatus = prevHs
 	if p.castRefused then
 		p.castRefused = nil
 		return false -- (iteration 6) the handler refused the cast (a blocked barricade)

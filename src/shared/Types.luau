@@ -66,6 +66,9 @@ export type PlayerStats = {
 	allyHealShare: number?, -- Elephaid: this share of the damage dealt heals the lowest-HP squadmate nearby
 	-- (iteration 9, team Classes) Ele-Phantom (Combat/Weapons cloak)
 	ambushBonus: number?, -- + this x damage on the first attack / cast out of cloak (heroes: Weapons.AMBUSH_PVP_MAX)
+	-- (iteration 10, team Classes) status effects (Combat/World burn / chill) and Embertusk
+	burnPower: number?, -- x the burn damage per stack this hero applies (default 1)
+	crowdGuard: number?, -- Embertusk: less damage from mice / champions / bosses per mouse within World.CROWD_RADIUS (max World.CROWD_MAX mice)
 }
 
 -- World / enemy-side modifiers produced by curses and difficulty.
@@ -105,6 +108,9 @@ export type WeaponDef = {
 	knockback: number,
 	duration: number?, -- puddle / orbit lifetime
 	pvpMult: number?, -- v4: x this hero's damage to enemy-squad heroes (default 1)
+	-- (iteration 10, team Classes) status stacks each hit applies (Combat/World applyStatus)
+	burn: number?,
+	chill: number?,
 }
 
 export type AbilityKind =
@@ -130,6 +136,8 @@ export type AbilityKind =
 	| "anchor"
 	-- (iteration 9, team Classes) Ele-Phantom (Combat/Weapons)
 	| "cloak"
+	-- (iteration 10, team Classes) Embertusk (Combat/Weapons)
+	| "heatshield"
 
 export type AbilityDef = {
 	id: string?, -- (R3) Config/ClassAbilities id; set on abilities returned with a classState
@@ -157,6 +165,10 @@ export type AbilityDef = {
 	anchorBonus: number?, -- field: x damage when cast while dug in (Grand Bombardment)
 	-- (iteration 9, team Classes)
 	cloakSpeed: number?, -- cloak: x move speed while cloaked
+	-- (iteration 10, team Classes) status effects (Combat/World applyStatus)
+	burn: number?, -- burn stacks each hit of this ability applies (heatshield: per pulse)
+	chill: number?, -- chill stacks each hit of this ability applies
+	guard: number?, -- heatshield: less damage taken while it lasts (heroes: Weapons.HEAT_PVP_MAX)
 }
 
 export type ClassDef = {

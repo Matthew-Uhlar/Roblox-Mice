@@ -158,6 +158,7 @@ GameFeel.KIND_SOUND = table.freeze({
 	tether = { "levelUpChime", -0.3 },
 	anchor = { "stomp", -0.4 },
 	cloak = { "tele", 0.3 }, -- (iteration 9) Ele-Phantom
+	heatshield = { "boom", -0.3 }, -- (iteration 10, team Classes) Embertusk
 } :: { [string]: { any } })
 
 -- Signature trumpet pitch per class (one distinct trumpet per class).
@@ -174,6 +175,7 @@ GameFeel.CLASS_PITCH = table.freeze({
 	elephaid = 0.06,
 	trunkillery = -0.36,
 	ele_phantom = -0.2, -- (iteration 9, team Classes)
+	embertusk = -0.44, -- (iteration 10, team Classes)
 } :: { [string]: number })
 
 export type CastSound = { key: string, pitch: number }

@@ -31,6 +31,7 @@ T.describe("Passes.apply", function()
 				or id == "elephaid"
 				or id == "trunkillery"
 				or id == "ele_phantom" -- (iteration 9)
+				or id == "embertusk" -- (iteration 10)
 			then
 				-- (iteration 6) never granted for Robux: cheese or the stomp track only
 				T.falsy(p.unlockedClasses[id], id)

@@ -61,6 +61,7 @@ local Spec = visualModule("Spec")
 local ArenaHeight = visualModule("ArenaHeight") -- iter4: plateaus lift what we draw
 local Rig = visualModule("Rig")
 local Face = visualModule("Face") -- iteration 9: boss expressions (blink / angry / happy)
+local BossAnim = visualModule("BossAnim") -- (iteration 10, team Mesh) keyframed boss attack clips
 local function fallbackSpecs(def: any, boss: boolean): { any }
 	local r = math.max(0.4, tonumber(if type(def) == "table" then def.radius else nil) or 1.2)
 	local c = Color3.fromRGB(139, 107, 78)
@@ -619,6 +620,14 @@ local function buildBoss(key: string, def: any, id: string?, scale: number?): Vi
 		for _, sp in full.specs do
 			-- (iteration 9: face pieces follow the piece they ride)
 			sp.tele = if sp.mesh then teleSet[sp.mesh] or (sp.follow and teleSet[sp.follow]) else nil
+		end
+	end
+	if full and BossAnim then
+		-- (iteration 10, team Mesh) wind-up / strike / recover keys per telegraph clip
+		for _, sp in full.specs do
+			if sp.mesh then
+				sp.clips = BossAnim.track(sid, sp.follow or sp.mesh)
+			end
 		end
 	end
 	if not full then
@@ -1418,9 +1427,11 @@ local function render(dt: number)
 						cf = root * sp.offset
 					end
 					local tele = sp.tele
-					if tele and ps and (ps.windup > 0 or ps.strike > 0) and tier ~= 3 then
+					local clips = sp.clips
+					if (tele or clips) and ps and (ps.windup > 0 or ps.strike > 0) and tier ~= 3 then
 						-- iter8: boss telegraph pose about the piece's joint
-						local tr = Rig.telePose(tele, ps)
+						-- (iteration 10, team Mesh: the keyframed clip when there is one)
+						local tr = if clips then BossAnim.pose(clips, ps) else Rig.telePose(tele, ps)
 						if tr ~= IDENT then
 							local j = sp.joint
 							cf = root * (j * tr * j:Inverse() * root:ToObjectSpace(cf))

@@ -298,6 +298,13 @@ RunShop.CLASS_BUFFS = table.freeze({
 		delta = { add = { ambushBonus = 0.3, critChance = 0.05 } },
 		description = "+30% first-hit-from-cloak damage, +5% crit chance",
 	},
+	-- (iteration 10, team Classes)
+	embertusk = {
+		id = "embertusk",
+		name = "Bellows Oil",
+		delta = { add = { burnPower = 0.3, armor = 1 } },
+		description = "+30% Burn damage to mice and bosses, +1 armour",
+	},
 } :: { [string]: BuffDef })
 
 RunShop.ALTAR_FROM_STAGE = 3

@@ -23,6 +23,7 @@ E.FREE_UNLOCKS = {
 	{ classId = "elephaid", stomps = 140000 },
 	{ classId = "trunkillery", stomps = 170000 },
 	{ classId = "ele_phantom", stomps = 200000 }, -- (iteration 9, team Classes)
+	{ classId = "embertusk", stomps = 230000 }, -- (iteration 10, team Classes)
 }
 
 -- Veteran seed (Z-6, profile v7): class stomps = floor(SEED_PER_XP x lifetime class XP).

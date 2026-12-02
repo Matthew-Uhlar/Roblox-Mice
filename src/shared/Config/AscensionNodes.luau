@@ -44,6 +44,7 @@ local WEAPON: { [string]: StatDelta } = {
 	elephaid = { add = { projectileBonus = 1 } },
 	trunkillery = { mul = { areaMult = 1.15 } },
 	ele_phantom = { mul = { areaMult = 1.15 } }, -- (iteration 9, team Classes)
+	embertusk = { mul = { areaMult = 1.15 } }, -- (iteration 10, team Classes)
 }
 
 -- Node 4: the class passive (Config/Classes passiveText) once more.
@@ -63,6 +64,9 @@ local PASSIVE: { [string]: StatDelta } = {
 	trunkillery = { add = { armor = 2 }, mul = { areaMult = 1.15 } },
 	-- (iteration 9, team Classes) Ambush again (heroes stay at Weapons.AMBUSH_PVP_MAX)
 	ele_phantom = { add = { ambushBonus = 0.6 }, mul = { moveSpeed = 1.06 } },
+	-- (iteration 10, team Classes) Kindled Hide again (PvE damage only) and hotter burns
+	-- (World.BURN_PVP_POWER_MAX keeps rival heroes at the class's own burn)
+	embertusk = { add = { crowdGuard = 0.015, burnPower = 0.25 } },
 }
 
 -- A delta at `f` strength (add x f; mul 1 + (m - 1) x f).
@@ -143,6 +147,7 @@ local WEAPON_TEXT: { [string]: string } = {
 	elephaid = "+1 spritz per shot",
 	trunkillery = "shells burst +15% wider",
 	ele_phantom = "tusk slashes +15% wider", -- (iteration 9, team Classes)
+	embertusk = "flames reach +15% wider", -- (iteration 10, team Classes)
 }
 function AscensionNodes.describe(classId: string, n: number): string
 	local i = math.floor(n)

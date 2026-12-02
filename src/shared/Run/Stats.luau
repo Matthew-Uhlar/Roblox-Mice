@@ -125,6 +125,9 @@ local LIMITS: { [string]: { number } } = {
 	steadyAim = { 0, 2 },
 	allyHealShare = { 0, 1 },
 	ambushBonus = { 0, 3 }, -- (iteration 9, team Classes) Ele-Phantom: Ambush
+	-- (iteration 10, team Classes) Embertusk: Kindled Hide; burn damage per stack
+	crowdGuard = { 0, 0.05 },
+	burnPower = { 0, 3 },
 }
 Stats.LIMITS = table.freeze(LIMITS)
 -- (iteration 7, team Classes) class baseStats fields that are not in DEFAULT (nil = off);
@@ -135,6 +138,8 @@ Stats.CLASS_PASSIVE_FIELDS = table.freeze({
 	reviveSpeedMult = true, -- Elephaid: Bedside Manner (World revives)
 	unshakable = true, -- Trunkillery: Heavy Plating
 	ambushBonus = true, -- (iteration 9, team Classes) Ele-Phantom: Ambush
+	crowdGuard = true, -- (iteration 10, team Classes) Embertusk: Kindled Hide
+	burnPower = true, -- (iteration 10, team Classes) x burn damage per stack
 }) :: { [string]: boolean }
 
 local WEAPON_LIMITS: { [string]: { number } } = {

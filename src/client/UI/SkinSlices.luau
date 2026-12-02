@@ -552,6 +552,7 @@ local NAMES: { string } = {
 	"ui_class_ele_phantom",
 	"ui_class_ele_vation",
 	"ui_class_elephaid",
+	"ui_class_embertusk",
 	"ui_class_elephante",
 	"ui_class_ellie_fawn",
 	"ui_class_filet",

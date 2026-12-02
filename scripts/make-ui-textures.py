@@ -1371,6 +1371,25 @@ def phantom_details(c):
     c.paint((190, 230, 255), union(m_ellipse(c, 53, 56, 3, 4), m_ellipse(c, 75, 56, 3, 4)), 0.9)
 
 
+# (iteration 10, team Mesh) Embertusk: a flame rising out of a curved tusk
+def sym_embertusk(c):
+    flame = union(
+        m_ellipse(c, 64, 74, 22),
+        m_poly(c, [(64, 16), (86, 66), (42, 66)]),
+        m_poly(c, [(44, 66), (30, 38), (54, 56)]),
+        m_poly(c, [(84, 66), (98, 36), (74, 56)]),
+    )
+    tusk = m_line(c, [(32, 92), (48, 104), (74, 104), (98, 84)], 10)
+    return union(flame, tusk)
+
+
+def embertusk_details(c):
+    core = union(m_ellipse(c, 64, 80, 11), m_poly(c, [(64, 46), (74, 78), (54, 78)]))
+    c.paint((255, 170, 70), core, 0.9)
+    c.paint((255, 226, 150), m_ellipse(c, 64, 84, 6), 0.95)
+    c.paint(OUTLINE, m_line(c, [(32, 92), (48, 104), (74, 104), (98, 84)], 2.2), 0.35)
+
+
 CLASS_EMBLEMS = {
     "elephante": ((214, 70, 58), sym_fist, fist_details),
     "ele_fonte": ((56, 136, 230), sym_drop, None),
@@ -1384,6 +1403,7 @@ CLASS_EMBLEMS = {
     "elephaid": ((228, 92, 128), sym_medcross, medcross_details),
     "trunkillery": ((112, 124, 70), sym_shell, shell_details),
     "ele_phantom": ((92, 74, 140), sym_phantom, phantom_details),  # iteration 9
+    "embertusk": ((214, 84, 36), sym_embertusk, embertusk_details),  # (iteration 10, team Mesh)
 }
 
 

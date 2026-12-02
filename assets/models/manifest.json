@@ -1390,5 +1390,53 @@
     "path": "../ui/ui_class_ele_phantom.png",
     "type": "Image",
     "description": "Trunkfall UI texture: ui_class_ele_phantom"
+  },
+  {
+    "name": "suit_embertusk",
+    "path": "meshes/suit_embertusk.glb",
+    "type": "Model",
+    "description": "Trunkfall suit mesh suit_embertusk (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_bolt",
+    "path": "meshes/vfx_bolt.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_bolt (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_cone",
+    "path": "meshes/vfx_cone.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_cone (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_ember",
+    "path": "meshes/vfx_ember.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_ember (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_frost",
+    "path": "meshes/vfx_frost.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_frost (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_shield",
+    "path": "meshes/vfx_shield.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_shield (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "wpn_embertusk",
+    "path": "meshes/wpn_embertusk.glb",
+    "type": "Model",
+    "description": "Trunkfall weapon mesh wpn_embertusk (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "ui_class_embertusk",
+    "path": "../ui/ui_class_embertusk.png",
+    "type": "Image",
+    "description": "Trunkfall UI texture: ui_class_embertusk"
   }
 ]

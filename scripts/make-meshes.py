@@ -2627,6 +2627,140 @@ def w_ele_phantom():  # spectral crescent dagger: dark grip, violet blade, a Neo
     return m
 
 
+# ---------------------------------------------------------------------------
+# (iteration 10, team Mesh) ability VFX meshes, the Embertusk hero suit and
+# weapon. VFX meshes (kind "vfx") are one piece each ("body"), drawn flat Neon
+# in the ability's colour by client Visuals/AbilityMeshes (pooled, Effects
+# setting): designed at unit size, travel / opening direction -Z.
+BUDGET_VFX = 400
+EMBER = rgb(255, 120, 40)
+EMBER_HOT = rgb(255, 214, 120)
+CHAR = rgb(58, 46, 44)
+IVORY = rgb(250, 240, 214)
+
+
+def vfx(name, budget=BUDGET_VFX):
+    return model(name, budget, "vfx")
+
+
+@vfx("vfx_bolt", 300)
+def v_bolt():  # projectile: a round comet head with a tapering swept tail and three fins
+    m = Model("vfx_bolt", 300, radius=0.5)
+    g = m.group(WHITE, min_tris=260)
+    g.add(sphere((0, 0.5, -0.45), 0.42))
+    g.add(cone((0, 0.5, -0.4), (0, 0.5, 0.95), 0.36, 0.04), k=0.12)
+    for i in range(3):
+        a = i / 3 * 2 * math.pi
+        tip = (math.cos(a) * 0.42, 0.5 + math.sin(a) * 0.42, 0.75)
+        g.add(cone((0, 0.5, 0.05), tip, 0.1, 0.02), k=0.08)
+    return m
+
+
+@vfx("vfx_cone", 400)
+def v_cone():  # cone / breath attack: a 60-degree fan floor, ripple ridges and a raised front lip (apex +Z, opens to -Z)
+    m = Model("vfx_cone", 400, radius=1.0)
+    apex = (0, 0, 1.0)
+    g = m.group(WHITE, min_tris=360)
+    g.add(cyl((0, 0.04, 1.0), 0.08, 1.9, round_=0.02))
+    for r in (0.8, 1.35):
+        g.add(torus((0, 0.1, 1.0), r, 0.05), k=0.03)
+    g.add(torus((0, 0.16, 1.0), 1.82, 0.12), k=0.04)
+    for sx in (-1, 1):  # keep the wedge about -Z: two half-spaces through the apex
+        n = np.array([sx * math.cos(math.radians(30)), 0.0, math.sin(math.radians(30))])
+        g.inter(Shape(lambda p, n=n: (p - np.array(apex)) @ n, (-2.1, -1.0, -1.2), (2.1, 1.0, 1.2)))
+    return m
+
+
+@vfx("vfx_shield", 800)
+def v_shield():  # shield bubble: inset hex-plate facets on an icosphere plus an equator belt (unit radius)
+    import trimesh
+
+    m = Model("vfx_shield", 800, radius=1.0)
+    m.group(WHITE, min_tris=120).add(torus((0, 1.0, 0), 1.0, 0.05))
+    s = trimesh.creation.icosphere(subdivisions=1, radius=1.0)
+    for f in s.faces:
+        a, b, c = (s.vertices[i] + np.array([0, 1.0, 0]) for i in f)
+        ctr = (a + b + c) / 3
+        m.prism(WHITE, ctr + (a - ctr) * 0.9, ctr + (b - ctr) * 0.9, ctr + (c - ctr) * 0.9, 0.04)
+    return m
+
+
+@vfx("vfx_ember", 200)
+def v_ember():  # burn status: a twisting flame tongue with a side lick
+    m = Model("vfx_ember", 200, radius=0.4)
+    g = m.group(WHITE, min_tris=180)
+    g.add(tube([(0, 0.3, 0), (0.06, 0.62, 0.02), (-0.04, 0.95, -0.03), (0.07, 1.25, 0)], [0.28, 0.2, 0.11, 0.015]))
+    g.add(sphere((0, 0.28, 0), 0.26), k=0.08)
+    g.add(tube([(0.12, 0.4, 0), (0.24, 0.66, 0), (0.2, 0.86, 0)], [0.1, 0.06, 0.01]), k=0.06)
+    return m
+
+
+@vfx("vfx_frost", 250)
+def v_frost():  # chill status: a cluster of faceted ice crystals on a frost puff
+    m = Model("vfx_frost", 250, radius=0.5)
+    g = m.group(WHITE, min_tris=200, flat=True, max_tris=230)
+    g.add(ell((0, 0.06, 0), (0.34, 0.1, 0.3)))
+    for x, z, h, tx, tz, r in ((0, 0, 1.1, 0, 0, 0.16), (0.24, 0.06, 0.75, 0, -22, 0.12), (-0.22, 0.1, 0.65, 0, 25, 0.11), (0.02, -0.22, 0.55, 18, 0, 0.1)):
+        R = rot(tx, 0, tz)
+        base = np.array([x, 0.05, z])
+        g.add(cone(base, base + R @ np.array([0, h * 0.75, 0]), r, r * 0.9), k=0.02)
+        g.add(cone(base + R @ np.array([0, h * 0.75, 0]), base + R @ np.array([0, h, 0]), r * 0.9, 0.01))
+    return m
+
+
+# The Embertusk hero (Team Classes' class id "embertusk"): a fire-forged tusk
+# glaive (ClassGear grip space, like every wpn_) and a suit layer worn over
+# hero_elephant (same authored frame: MeshSuit places both by centre - shift).
+@wpn("embertusk")
+def w_embertusk():  # tusk glaive: charred haft, ivory tusk blade, molten seam (Neon)
+    m = Model("wpn_embertusk", BUDGET_WEAPON, radius=1.0)
+    m.group(CHAR, min_tris=100).add(cyl((0, 0.55, 0), 1.6, 0.085, round_=0.03))
+    bands = m.group(GOLD, min_tris=120)
+    for y in (-0.15, 1.3):
+        bands.add(torus((0, y, 0), 0.1, 0.035))
+    bands.add(sphere((0, -0.3, 0), 0.11))
+    t = m.group(IVORY, min_tris=320)
+    t.add(tube([(0, 1.3, 0), (0.12, 1.75, 0), (0.08, 2.2, 0), (-0.14, 2.6, 0), (-0.38, 2.8, 0)], [0.2, 0.18, 0.14, 0.08, 0.015]))
+    t.inter(rbox((0, 2.0, 0), (0.7, 1.0, 0.09), r=0.03))
+    e = m.group(EMBER, min_tris=140, piece="glow")
+    e.add(tube([(0.2, 1.45, 0), (0.27, 1.8, 0), (0.2, 2.2, 0), (0.0, 2.55, 0)], [0.04, 0.045, 0.035, 0.012]))
+    e.add(sphere((0, 1.3, 0), 0.07))
+    m.piece("glow", None, neon=True)
+    return m
+
+
+@model("suit_embertusk", 1500, "suit")
+def s_embertusk():
+    """Embertusk's suit layer over hero_elephant (same frame and proportions):
+    a charred back mantle with gold trim (bone body), a horned brow plate
+    (bone head), and molten ember vents along the mantle (Neon, bone body)."""
+    m = Model("suit_embertusk", 1500, radius=2.25)
+    mant = m.group(CHAR, min_tris=420)
+    # a shell hugging the top of the body ellipsoid (0, 3.45, 0.4) r (2.25, 1.95, 2.8)
+    mant.add(ell((0, 3.55, 0.6), (2.5, 2.25, 2.8)))
+    mant.sub(ell((0, 3.45, 0.4), (2.2, 1.9, 2.75)))
+    mant.inter(plane((0, -1, 0), -4.3))  # y >= 4.3
+    mant.inter(plane((0, 0, -1), 1.3))  # z >= -1.3
+    trim = m.group(GOLD, min_tris=160)
+    trim.add(torus((0, 4.45, 0.6), 2.2, 0.1))
+    trim.inter(plane((0, 0, -1), 1.35))
+    plate = m.group(CHAR, min_tris=260, piece="head")
+    plate.add(ell((0, 7.36, -3.3), (1.15, 0.38, 0.85), rot(-25, 0, 0)))
+    horns = m.group(IVORY, min_tris=200, piece="head")
+    for s in (-1, 1):
+        horns.add(cone((s * 0.75, 7.3, -3.2), (s * 1.35, 8.1, -2.8), 0.2, 0.03))
+    vents = m.group(EMBER, min_tris=160, piece="glow")
+    for z, y in ((-0.4, 5.56), (0.55, 5.72), (1.5, 5.59)):  # on the mantle's outer surface
+        vents.add(capsule((-0.75, y, z), (0.75, y, z), 0.08))
+    gem = m.group(EMBER_HOT, min_tris=60, piece="gem")
+    gem.add(sphere((0, 7.12, -4.22), 0.14))  # ember gem on the brow plate
+    m.piece("head", None, bone="head", joint=(0, 4.6, -2.3), parent="body")
+    m.piece("gem", None, bone="head", joint=(0, 4.6, -2.3), parent="body", neon=True)
+    m.piece("glow", None, bone="body", neon=True)
+    m.piece("body", joint=(0, 3.45, 0.4))
+    return m
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*", help="models to build (name or prefix); default all")

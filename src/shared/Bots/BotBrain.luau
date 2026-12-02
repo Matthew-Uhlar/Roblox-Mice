@@ -263,7 +263,12 @@ BotBrain.PING_AVOID_KINDS = table.freeze({ danger = true, retreat = true }) :: {
 local RARITY_RANK: { [string]: number } = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
 
 -- Self-centred abilities hit around the caster; aimed ones land at the aim point.
-local SELF_CENTRED: { [string]: boolean } = { ring = true, shield = true, hover = true }
+local SELF_CENTRED: { [string]: boolean } = {
+	ring = true,
+	shield = true,
+	hover = true,
+	heatshield = true, -- (iteration 10, team Classes) Embertusk: raise it in the crowd
+}
 -- (iteration 6, team Builder) kind -> aim function for Tinkerphant abilities (defined below)
 local BUILD_AIM: { [string]: (any, any, any, number, number) -> { x: number, z: number }? }
 

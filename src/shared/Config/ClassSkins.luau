@@ -371,6 +371,31 @@ S.ACCESSORIES = {
 		attach = "aura",
 		description = "A ring of ghostly violet flames floating above the head.",
 	},
+	-- (iteration 10, team Classes) Embertusk
+	soot_goggles = {
+		id = "soot_goggles",
+		name = "Soot Goggles",
+		attach = "face",
+		description = "Round smoked-glass goggles with brass rims.",
+	},
+	ember_mantle = {
+		id = "ember_mantle",
+		name = "Ember Mantle",
+		attach = "neck",
+		description = "A heavy shoulder mantle with glowing cracks like cooling lava.",
+	},
+	bellows_pack = {
+		id = "bellows_pack",
+		name = "Bellows Pack",
+		attach = "back",
+		description = "A leather bellows on the back that puffs little sparks.",
+	},
+	magma_crown = {
+		id = "magma_crown",
+		name = "Magma Crown",
+		attach = "aura",
+		description = "A floating ring of molten rock dripping slow orange light.",
+	},
 } :: { [string]: AccessoryDef }
 
 local function c(r: number, g: number, b: number): Rgb
@@ -454,6 +479,13 @@ local EARNED: { [string]: { { any } } } = {
 		{ "Smokewalker", "smoke_scarf", c(90, 90, 100), c(170, 170, 180), c(120, 255, 200) },
 		{ "Phantom Lord", "phantom_crown", c(25, 20, 40), c(170, 80, 255), c(255, 220, 120) },
 	},
+	-- (iteration 10, team Classes) earned only (S.NO_PAID)
+	embertusk = {
+		{ "Stoker", "soot_goggles", c(70, 60, 55), c(200, 120, 50), c(255, 200, 120) },
+		{ "Cinderhide", "ember_mantle", c(50, 40, 40), c(255, 110, 40), c(255, 220, 150) },
+		{ "Bellows Brute", "bellows_pack", c(110, 70, 45), c(60, 50, 45), c(255, 160, 60) },
+		{ "Magma Lord", "magma_crown", c(35, 25, 25), c(255, 90, 20), c(255, 230, 120) },
+	},
 }
 
 -- Paid sets (cosmetic only). Each pass grants its whole set; every skin can also be
@@ -484,6 +516,7 @@ S.NO_PAID = table.freeze({
 	elephaid = true,
 	trunkillery = true,
 	ele_phantom = true, -- (iteration 9, team Classes)
+	embertusk = true, -- (iteration 10, team Classes)
 }) :: {
 	[string]: boolean,
 }
@@ -501,6 +534,7 @@ local CLASS_ORDER = {
 	"elephaid",
 	"trunkillery",
 	"ele_phantom", -- (iteration 9, team Classes)
+	"embertusk", -- (iteration 10, team Classes)
 }
 local CLASS_NAMES: { [string]: string } = {
 	elephante = "Elephante",
@@ -515,6 +549,7 @@ local CLASS_NAMES: { [string]: string } = {
 	elephaid = "Elephaid",
 	trunkillery = "Trunktillery", -- display name (Classes.luau)
 	ele_phantom = "Ele-Phantom", -- (iteration 9, team Classes)
+	embertusk = "Embertusk", -- (iteration 10, team Classes)
 }
 
 local list: { SkinDef } = {}

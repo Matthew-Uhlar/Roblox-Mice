@@ -671,6 +671,51 @@ local SPECS: { [string]: { BSpec } } = {
 			k = N("Twin Fangs", add({ tkCombo = 0.25, tkCharge = 2 })),
 		},
 	},
+	-- (iteration 10, team Classes) Embertusk
+	embertusk = {
+		{
+			id = "hearth",
+			name = "Hearth",
+			theme = "Stand in the crowd and shrug it off.",
+			a = N("Sooty Hide", HP(0.03)),
+			b = N("Packed In", add({ crowdGuard = 0.01 })),
+			c = N("Thick Soot", HP(0.03)),
+			d = N("Banked Fire", CDR(0.03)),
+			e1 = N("Long Glow", nil, { duration = 1.1 }),
+			e2 = N("Warm Heart", add({ regen = 0.5 })),
+			f = N("Coal Plating", add({ armor = 0.5 })),
+			g = N("Hemmed In", add({ crowdGuard = 0.01 })),
+			k = N("Molten Core", add({ tkRetaliate = 0.9, tkGuard = 0.3 })),
+		},
+		{
+			id = "cinder",
+			name = "Cinder",
+			theme = "Hotter burns that spread through the pack.",
+			a = N("Hot Coals", DMG(0.02)),
+			b = N("Smoulder", add({ burnPower = 0.1 })),
+			c = N("Stoked", DMG(0.02)),
+			d = N("Wide Bellows", AREA(0.03)),
+			e1 = N("White Heat", add({ burnPower = 0.15 })),
+			e2 = N("Fire Tusks", DMG(0.03)),
+			f = N("Searing", add({ burnPower = 0.1 })),
+			g = N("Firestorm", nil, { damage = 1.06 }),
+			k = N("Wildfire", add({ tkAura = 0.3 })),
+		},
+		{
+			id = "forge",
+			name = "Forge",
+			theme = "A faster bellows and a short fuse.",
+			a = N("Quick Bellows", AS(0.025)),
+			b = N("Ash Stride", SPD(0.02)),
+			c = N("Fanned Flames", AS(0.025)),
+			d = N("Long Charge", nil, { distance = 1.1 }),
+			e1 = N("Blast Furnace", AS(0.04)),
+			e2 = N("Ember Leech", add({ lifesteal = 0.03 })),
+			f = N("Short Fuse", CDR(0.03)),
+			g = N("Forge Heat", nil, { damage = 1.06, area = 1.03 }),
+			k = N("Bellows Blast", add({ tkNova = 9 })),
+		},
+	},
 }
 
 -- Descriptions ------------------------------------------------------------------------
@@ -733,6 +778,13 @@ local ADD_TEXT: { [string]: (v: number) -> string } = {
 	ambushBonus = function(v)
 		return "+" .. pct(v) .. " damage on your first hit out of cloak (mice and bosses)"
 	end,
+	-- (iteration 10, team Classes)
+	crowdGuard = function(v)
+		return pct(v) .. " less damage from mice for every mouse around you (Kindled Hide)"
+	end,
+	burnPower = function(v)
+		return "+" .. pct(v) .. " Burn damage"
+	end,
 }
 local WEAPON_TEXT: { [string]: string } = { range = "weapon range", knockback = "knockback" }
 local ABILITY_TEXT: { [string]: string } = {
@@ -765,6 +817,8 @@ local ORDER = {
 	"steadyAim", -- (iteration 7, team Classes)
 	"allyHealShare",
 	"ambushBonus", -- (iteration 9, team Classes)
+	"crowdGuard", -- (iteration 10, team Classes)
+	"burnPower",
 }
 
 local function sortedKeys(t: { [string]: any }?): { string }

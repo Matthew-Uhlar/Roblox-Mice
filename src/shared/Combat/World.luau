@@ -393,7 +393,9 @@ end
 
 function World.schedule(self: World, at: number, owner: any, fn: (now: number) -> ())
 	self.actionSeq += 1
-	table.insert(self.actions, { at = at, owner = owner, fn = fn, seq = self.actionSeq })
+	-- (iteration 10, team Classes) a delayed hit keeps the caster's status stacks
+	local hs = if owner ~= nil then owner.hitStatus else nil
+	table.insert(self.actions, { at = at, owner = owner, fn = fn, seq = self.actionSeq, hs = hs })
 end
 
 function World._runActions(self: World, now: number)
@@ -424,7 +426,13 @@ function World._runActions(self: World, now: number)
 			-- iteration 7 (team Systems): an enemy-owned strike credits its caster (death recap)
 			local o = a.owner
 			self._curEnemy = if o ~= nil and not o.isHero then o else nil
-			a.fn(now)
+			if a.hs then
+				o.hitStatus = a.hs -- (iteration 10, team Classes)
+				a.fn(now)
+				o.hitStatus = nil
+			else
+				a.fn(now)
+			end
 			self._curEnemy = nil
 		end
 	end
@@ -1709,6 +1717,8 @@ function World._down(self: World, p: any, by: any?)
 	p.downedHits = 0
 	p.shield = nil
 	p.burnUntil = nil
+	self:clearStatus(p) -- (iteration 10, team Classes)
+	Weapons.endHeat(self, p) -- (iteration 10, team Classes) Embertusk heat shield
 	p.downedBy = self:_creditFor(p, by)
 	p.downAt = self.now -- iteration 7 (team Systems): death recap window end
 	local rl = p.recapLog
@@ -1818,6 +1828,9 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 			dmg = amount - lock.amount -- top-up: armor was already paid by the first hit
 			lock.amount = amount
 		else
+			if p.heat then
+				amount *= 1 - Weapons.heatGuard(p, now, true) -- (iteration 10) Heat Shield, PvP-capped
+			end
 			-- (iteration 7) + Dig In armour
 			dmg = math.max(1, amount - ((st.armor or 0) + Weapons.anchorArmor(p, now)) * World.PVP_ARMOR_MULT)
 			p.pvpLock[by.id] = { untilT = now + World.PVP_LOCKOUT, amount = amount }
@@ -1828,6 +1841,14 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 		amount *= self:_pveTakenMult(p)
 		if p.tk then
 			amount *= Talents.takenMult(p, now) -- (iteration 6, team Talents) guard
+		end
+		-- (iteration 10, team Classes) Embertusk: Kindled Hide (mice around) and Heat Shield
+		local cg = st.crowdGuard
+		if cg and cg > 0 and (p.crowdN or 0) > 0 then
+			amount *= 1 - math.min(World.CROWD_GUARD_MAX, cg * p.crowdN)
+		end
+		if p.heat then
+			amount *= 1 - Weapons.heatGuard(p, now, false)
 		end
 		-- (iteration 7) Dig In: its extra armour never cuts a mouse hit below ANCHOR_ARMOR_FLOOR
 		local extra = Weapons.anchorArmor(p, now)
@@ -2742,6 +2763,9 @@ function World.spawnPlayerProjectile(self: World, pr: any)
 		pr.tkMul = otk.empMul
 	end
 	pr.hit = {}
+	if pr.hs == nil and pr.owner then
+		pr.hs = pr.owner.hitStatus -- (iteration 10, team Classes)
+	end
 	table.insert(self.pprojs, pr)
 	self:emit({
 		t = "proj",
@@ -2805,6 +2829,9 @@ end
 function World.spawnPlayerZone(self: World, z: any)
 	z.id = nextId(self, "nextZoneId")
 	z.nextTick = z.nextTick or self.now
+	if z.hs == nil and z.owner then
+		z.hs = z.owner.hitStatus -- (iteration 10, team Classes) the zone's hits keep the stacks
+	end
 	table.insert(self.zones, z)
 	self:emit({
 		t = "zone",
@@ -2991,6 +3018,20 @@ function World._updatePlayers(self: World, dt: number, now: number)
 				end
 			end
 		end
+		-- (iteration 10, team Classes) burn / chill stacks, Embertusk's crowd count
+		if p.st then
+			self:_tickStatus(p, now)
+		end
+		local cg = p.stats.crowdGuard
+		if cg and cg > 0 and not p.downed and not p.dead then
+			local n = 0
+			self:forEnemiesInCircle(p.x, p.z, World.CROWD_RADIUS, function(e: any)
+				if not e.isHero then
+					n += 1
+				end
+			end)
+			p.crowdN = math.min(n, World.CROWD_MAX)
+		end
 	end
 end
 
@@ -3111,6 +3152,9 @@ function World._moveEnemy(self: World, e: any, dt: number, now: number)
 	local slow = if now < e.slowUntil then e.slowFactor else 1
 	if e.rallyUntil and now < e.rallyUntil then
 		slow *= Champions.RALLY_SPEED -- Captain Whiskers' rally
+	end
+	if e.st then
+		slow *= self:chillFactor(e) -- (iteration 10, team Classes) chill
 	end
 	local spd = e.speed * (mods.enemySpeedMult or 1) * slow
 	local x, z = e.x, e.z
@@ -3379,6 +3423,9 @@ function World._updateEnemies(self: World, dt: number, now: number)
 					end
 				end
 			end
+			if e.st and self:_tickStatus(e, now) then
+				continue -- (iteration 10, team Classes) burned out
+			end
 			if e.expiresAt and now >= e.expiresAt then
 				-- a golden carrier that got away: no drop
 				self:emit({ t = "carrierEscape", id = e.id, x = e.x, z = e.z })
@@ -3444,9 +3491,19 @@ function World._updatePlayerProjectiles(self: World, dt: number, now: number)
 	local keep = {}
 	local lim = self.arenaRadius + 4
 	local lastTk: any = nil
+	local lastHs: any = nil
 	for _, pr in list do
 		local owner = pr.owner
 		local live = owner.alive
+		-- (iteration 10, team Classes) the shot's status stacks
+		if lastHs then
+			lastHs.hitStatus = nil
+			lastHs = nil
+		end
+		if pr.hs then
+			owner.hitStatus = pr.hs
+			lastHs = owner
+		end
 		-- (iteration 6, team Talents) an empowered shot's x damage, PvE only (Talents.hitAmount)
 		if lastTk then
 			lastTk.empMul = nil
@@ -3568,6 +3625,9 @@ function World._updatePlayerProjectiles(self: World, dt: number, now: number)
 	if lastTk then
 		lastTk.empMul = nil
 	end
+	if lastHs then
+		lastHs.hitStatus = nil
+	end
 	self.pprojs = keep
 end
 
@@ -3653,8 +3713,10 @@ function World._updateZones(self: World, now: number)
 				local function tick(e: any)
 					Weapons.hit(self, owner, e, zn.dmg, nil)
 				end
+				owner.hitStatus = zn.hs -- (iteration 10, team Classes)
 				self:forEnemiesInCircle(zn.x, zn.z, zn.r, tick)
 				self:forFoesInCircle(owner, zn.x, zn.z, zn.r, tick)
+				owner.hitStatus = nil
 			end
 		end
 	end
@@ -3807,6 +3869,7 @@ function World.step(self: World, dt: number, now: number): { FxEvent }
 	self._curEnemy = nil
 	self._dmgSrc = nil
 	self.hitFx = 0
+	self.statusFx = 0 -- (iteration 10, team Classes) status Fx per step (World.STATUS_FX_CAP)
 	table.clear(self.hitByEnemy)
 	table.clear(self.hitShare)
 
@@ -4741,6 +4804,15 @@ function World.snapshot(self: World): { EnemySnap }
 			if e.isMinion or e.champOf then
 				flags += 8 -- boss minion, or a Mad Chemist clone
 			end
+			local st = e.st -- (iteration 10, team Classes) bits 6 / 7: burning / chilled
+			if st then
+				if (st.burn or 0) > 0 and now < (st.burnUntil or 0) then
+					flags += SnapshotCodec.BURN_BIT
+				end
+				if (st.chill or 0) > 0 and now < (st.chillUntil or 0) then
+					flags += SnapshotCodec.CHILL_BIT
+				end
+			end
 			-- bits 4-5: size hint (elites x1.3, Big Cheese, lair champions x1.25,
 			-- Chemist clones are drawn small via bit 3), so clients draw the real hitbox
 			local base = if not e.isBoss and e.def then e.def.radius else nil
@@ -4773,6 +4845,7 @@ function World.getPlayer(self: World, id: number): any?
 	end
 	local now = self.now
 	local readyAts, cooldowns, abilityIds, abilityNames = slotInfo(p)
+	local burnN, chillN = self:statusOf(p) -- (iteration 10, team Classes)
 	return {
 		hp = p.hp,
 		maxHp = p.maxHp,
@@ -4797,7 +4870,8 @@ function World.getPlayer(self: World, id: number): any?
 		-- while sprinting). CombatService / BotService / MoveGuard use this.
 		walkSpeed = p.stats.moveSpeed
 			* (if p.sprinting then World.SPRINT.mult else 1)
-			* (if p.cloak and Weapons.cloaked(p, now) then p.cloak.speed else 1), -- (iteration 9) cloak speed
+			* (if p.cloak and Weapons.cloaked(p, now) then p.cloak.speed else 1) -- (iteration 9) cloak speed
+			* self:chillFactor(p), -- (iteration 10, team Classes) chill (at most CHILL_PVP_MAX)
 		sprinting = p.sprinting == true,
 		-- v2
 		squad = p.squad,
@@ -4830,6 +4904,13 @@ function World.getPlayer(self: World, id: number): any?
 		formLinks = p.formLinks or EMPTY_LINKS,
 		formMates = p.formMates or 0,
 		formBroken = p.formBroken == true,
+		-- (iteration 10, team Classes) status effects and Embertusk (docs/iter/10/PLAN.md §A)
+		burnStacks = burnN,
+		chillStacks = chillN,
+		chillSlow = 1 - self:chillFactor(p),
+		heatShield = Weapons.heated(p, now),
+		heatUntil = if p.heat then p.heat.untilT else nil,
+		crowd = p.crowdN or 0,
 	}
 end
 
@@ -6176,5 +6257,214 @@ function World._foeBuildsInLine(
 	end
 end
 -- (end iteration 6, team Builder builds)
+
+-- (iteration 10, team Classes) shared status effects: burn and chill ---------------------------
+-- docs/iter/10/PLAN.md §A. Server-authoritative stacks on any target (a mouse, champion or
+-- boss record, or a hero record). Applied by hits that carry stacks (Weapons.hit /
+-- hitHero read the hitter's `hitStatus`: weapon def `burn` / `chill`, ability def fields,
+-- zones, projectiles and scheduled hits capture it), or directly with world:applyStatus.
+--   burn   damage over time: BURN_DPS x stacks per s (x the applier's damageMult x
+--          burnPower; mice also x pveDamageMult), ticking every STATUS_TICK. Up to BURN_MAX
+--          stacks; every hit adds its stacks and refreshes BURN_TIME. Heroes: x BURN_PVP,
+--          then the normal PvP channel (World.damageHeroFrom: rookie / protection rules).
+--   chill  slow: CHILL_SLOW per stack, up to CHILL_MAX stacks, refreshed to CHILL_TIME.
+--          Heroes: at most CHILL_PVP_MAX in total (folded into getPlayer().walkSpeed).
+-- `e.statusResist` (0..1, default 0) on a target scales the stacks it takes (Gameplay:
+-- bosses take half stacks).
+-- Fx (client contract):
+--   {t="status", kind="burn"|"chill", id=<hero id> | eid=<enemy id>, n=<stacks>, dur, by=<applier>, x, z}
+--       when a target's stack count rises (at most STATUS_FX_CAP per step for enemies;
+--       heroes always). Enemies also carry snapshot flags bit 6 (burning) / bit 7 (chilled).
+--   {t="status_end", kind, id | eid}   the status ran out or was cleared (no x / z).
+World.STATUS_TICK = 0.5
+World.BURN_MAX = 5
+World.BURN_TIME = 3
+World.BURN_DPS = 3
+World.BURN_PVP = 0.5
+World.BURN_PVP_POWER_MAX = 1 -- burnPower beyond this (talents, Ascension, shop) never reaches heroes
+World.CHILL_MAX = 3
+World.CHILL_TIME = 2.5
+World.CHILL_SLOW = 0.12
+World.CHILL_PVP_MAX = 0.2
+World.STATUS_FX_CAP = 24
+World.STATUS_KINDS = table.freeze({ burn = true, chill = true })
+-- Embertusk's Kindled Hide (stats.crowdGuard): mice / champions / bosses within CROWD_RADIUS
+-- count (at most CROWD_MAX); the guard never passes CROWD_GUARD_MAX. PvE damage only.
+World.CROWD_RADIUS = 10
+World.CROWD_MAX = 8
+World.CROWD_GUARD_MAX = 0.4
+
+local function statusTag(t: any, fx: any): any
+	if t.isHero then
+		fx.id = t.id
+	else
+		fx.eid = t.id
+	end
+	return fx
+end
+
+-- Adds `stacks` of `kind` ("burn" | "chill") from hero `by` (or nil) to target `t`.
+-- Returns the target's stacks of that kind after it.
+function World.applyStatus(self: World, t: any, kind: string, stacks: number, by: any?): number
+	if not World.STATUS_KINDS[kind] or not finite(stacks) or stacks <= 0 or type(t) ~= "table" then
+		return 0
+	end
+	if t.isHero then
+		if t.dead or t.downed then
+			return 0
+		end
+	elseif not t.alive or t.isBuild then
+		return 0
+	end
+	local res = t.statusResist
+	if finite(res) and res > 0 then
+		stacks *= math.max(0, 1 - res)
+		if stacks <= 0 then
+			return 0
+		end
+	end
+	local now = self.now
+	local st = t.st
+	if not st then
+		st = { burn = 0, chill = 0 }
+		t.st = st
+	end
+	local before = st[kind]
+	if kind == "burn" then
+		local cur = if now < (st.burnUntil or 0) then st.burn else 0
+		st.burn = math.min(World.BURN_MAX, cur + stacks)
+		st.burnUntil = now + World.BURN_TIME
+		local per = World.BURN_DPS
+		if by and by.stats then
+			local s = by.stats
+			local bp = if finite(s.burnPower) and s.burnPower > 0 then s.burnPower else 1
+			if t.isHero then
+				bp = math.min(bp, World.BURN_PVP_POWER_MAX) -- long-term burn power stays out of PvP
+			end
+			per *= (if finite(s.damageMult) then s.damageMult else 1) * bp
+			if not t.isHero and finite(s.pveDamageMult) and s.pveDamageMult > 0 then
+				per *= s.pveDamageMult
+			end
+		end
+		st.burnDps = if cur > 0 then math.max(st.burnDps or 0, per) else per
+		st.burnBy = by
+		if cur <= 0 then
+			st.burnTick = now + World.STATUS_TICK
+		end
+	else
+		local cur = if now < (st.chillUntil or 0) then st.chill else 0
+		st.chill = math.min(World.CHILL_MAX, cur + stacks)
+		st.chillUntil = now + World.CHILL_TIME
+		st.chillBy = by
+	end
+	local after = st[kind]
+	if math.ceil(after - 1e-6) > math.ceil(before - 1e-6) then
+		local cap = t.isHero or (self.statusFx or 0) < World.STATUS_FX_CAP
+		if cap then
+			if not t.isHero then
+				self.statusFx = (self.statusFx or 0) + 1
+			end
+			self:emit(statusTag(t, {
+				t = "status",
+				kind = kind,
+				n = math.ceil(after - 1e-6),
+				dur = if kind == "burn" then World.BURN_TIME else World.CHILL_TIME,
+				by = if by then by.id else nil,
+				x = t.x,
+				z = t.z,
+			}))
+		end
+	end
+	return after
+end
+
+-- Current stacks of a target ({burn, chill}; 0 when it ran out).
+function World.statusOf(self: World, t: any): (number, number)
+	local st = t and t.st
+	if not st then
+		return 0, 0
+	end
+	local now = self.now
+	return (if now < (st.burnUntil or 0) then st.burn else 0),
+		(if now < (st.chillUntil or 0) then st.chill else 0)
+end
+
+-- Speed factor of a target's chill (1 = none). Heroes: at most CHILL_PVP_MAX slower.
+function World.chillFactor(self: World, t: any): number
+	local st = t and t.st
+	if not st or (st.chill or 0) <= 0 or self.now >= (st.chillUntil or 0) then
+		return 1
+	end
+	local slow = st.chill * World.CHILL_SLOW
+	if t.isHero then
+		slow = math.min(slow, World.CHILL_PVP_MAX)
+	end
+	return 1 - math.clamp(slow, 0, 0.9)
+end
+
+-- Ends one status (kind) or both (nil) on a target.
+function World.clearStatus(self: World, t: any, kind: string?)
+	local st = t and t.st
+	if not st then
+		return
+	end
+	for k in World.STATUS_KINDS do
+		if (kind == nil or kind == k) and (st[k] or 0) > 0 then
+			st[k] = 0
+			st[k .. "Until"] = nil
+			self:emit(statusTag(t, { t = "status_end", kind = k }))
+		end
+	end
+end
+
+-- Per step (World._updatePlayers / _updateEnemies): expiry and burn ticks. Returns true
+-- when the burn finished an enemy.
+function World._tickStatus(self: World, t: any, now: number): boolean
+	local st = t.st
+	if t.isHero and (t.dead or t.downed) then
+		self:clearStatus(t)
+		return false
+	end
+	if (st.chill or 0) > 0 and now >= (st.chillUntil or 0) then
+		st.chill = 0
+		self:emit(statusTag(t, { t = "status_end", kind = "chill" }))
+	end
+	if (st.burn or 0) <= 0 then
+		return false
+	end
+	if now >= (st.burnUntil or 0) then
+		st.burn = 0
+		self:emit(statusTag(t, { t = "status_end", kind = "burn" }))
+		return false
+	end
+	if now < (st.burnTick or 0) then
+		return false
+	end
+	st.burnTick = (st.burnTick or now) + World.STATUS_TICK
+	if st.burnTick <= now then
+		st.burnTick = now + World.STATUS_TICK
+	end
+	local amount = (st.burnDps or 0) * st.burn * World.STATUS_TICK
+	local by = st.burnBy
+	if t.isHero then
+		if by and by.alive and by.isHero then
+			-- the burn rides the PvP channel but never the per-attacker lockout: the
+			-- weapon hit that set it keeps its lockout entry
+			local locks = t.pvpLock
+			local lock = locks and locks[by.id]
+			if locks then
+				locks[by.id] = nil
+			end
+			self:damageHeroFrom(t, amount * World.BURN_PVP, by, "burn")
+			if t.pvpLock then
+				t.pvpLock[by.id] = lock
+			end
+		end
+		return false
+	end
+	self:damageEnemy(t, amount, if by and by.alive then by else nil, false, true)
+	return not t.alive
+end
+-- (end iteration 10, team Classes)
 
 return World

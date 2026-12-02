@@ -33,6 +33,7 @@ local VALID_KINDS = {
 	tether = true,
 	anchor = true,
 	cloak = true, -- (iteration 9) Ele-Phantom
+	heatshield = true, -- (iteration 10) Embertusk
 }
 -- (iteration 6) utility kinds (no damage of their own): exempt from damage / power checks
 -- (iteration 7) + tether / anchor; (iteration 9) + cloak
@@ -44,7 +45,7 @@ end
 
 -- Rough "overall power" of a computed hero relative to its level-1 self (balance guard).
 -- Damage per cast (per mouse) x sqrt(area) / cooldown, by Combat/Weapons tick rules.
-local TICK = { ring = 0.5, puddle = 0.4, field = 0.5, vortex = 0.5 }
+local TICK = { ring = 0.5, puddle = 0.4, field = 0.5, vortex = 0.5, heatshield = 0.5 } -- (iteration 10) + heatshield
 local function abilityPower(a: any): number
 	local hits = 1
 	local tick = TICK[a.kind]
