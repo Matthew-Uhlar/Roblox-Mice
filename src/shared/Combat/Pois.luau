@@ -838,6 +838,30 @@ function Pois._payHeist(w: any, e: any, squad: number?, reward: { [string]: any 
 	done.rinds, done.voucher = rinds, reward.voucher
 end
 
+-- Heroes of the robbing squad inside the ring "carry" the heist (World.setCarrying:
+-- no cloaking while robbing); everyone else who carried it is cleared.
+Pois.HEIST_CARRY = "vault_heist"
+local function heistCarry(w: any, e: any, robbers: { any })
+	if type(w.setCarrying) ~= "function" then
+		return
+	end
+	local now: { [number]: boolean } = {}
+	for _, p in robbers do
+		now[p.id] = true
+		if p.carrying ~= Pois.HEIST_CARRY then
+			w:setCarrying(p.id, Pois.HEIST_CARRY)
+		end
+	end
+	for id in e.robbers or {} do
+		local p = w.players[id]
+		if not now[id] and p and p.carrying == Pois.HEIST_CARRY then
+			w:setCarrying(id, nil)
+		end
+	end
+	e.robbers = now
+end
+Pois._heistCarry = heistCarry
+
 local function heistSurge(w: any, e: any)
 	local n = Config.HEIST_SURGE_BASE + math.max(1, w.stage or 1)
 	local elites = if (w.stage or 1) >= 3 then 1 else 0
@@ -916,6 +940,7 @@ local function heistFail(w: any, e: any, now: number)
 	e.alerted = nil
 	e.retryAt = now + Config.HEIST_RETRY
 	e.contested = false
+	heistCarry(w, e, {})
 	setState(w, e, "idle")
 	w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "fail", squad = sq, retryAt = e.retryAt })
 	w:event({ type = "heistFailed", poi = e.id, kind = e.kind, squad = sq, x = e.x, z = e.z })
@@ -946,6 +971,7 @@ local function updateHeist(w: any, e: any, dt: number, now: number)
 			rivals += 1
 		end
 	end
+	heistCarry(w, e, owners)
 	if #owners > 0 then
 		e.heldAt = now
 	elseif now - e.heldAt >= Config.HEIST_GRACE then
@@ -961,6 +987,7 @@ local function updateHeist(w: any, e: any, dt: number, now: number)
 		heistSurge(w, e)
 	end
 	if e.progress >= 1 then
+		heistCarry(w, e, {})
 		complete(w, e, owners[1].id, nil, owners)
 		return
 	end
