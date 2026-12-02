@@ -156,6 +156,22 @@ BUILD.skull = function(h, color, _px)
 	shape(h, 0.58, 0.79, 0.05, 0.14, eye, 0.5, 0, 2)
 end
 
+-- (iteration 9, team Client) Ele-Phantom's cloak: a hooded ghost with a ragged hem
+BUILD.ghost = function(h, color, px)
+	local head = shape(h, 0.5, 0.4, 0.66, 0.6, color, 0.5)
+	shade(head, 0.25)
+	new("UIStroke", { Color = darker(color, 0.45), Thickness = math.max(1, px * 0.05), Parent = head })
+	local body = shape(h, 0.5, 0.62, 0.66, 0.4, color, 0.08)
+	shade(body, 0.3)
+	for i = 0, 2 do
+		shape(h, 0.28 + i * 0.22, 0.84, 0.2, 0.2, color, 0.15, 45)
+	end
+	shape(h, 0.38, 0.42, 0.13, 0.17, INK, 0.5, 0, 2)
+	shape(h, 0.62, 0.42, 0.13, 0.17, INK, 0.5, 0, 2)
+	shape(h, 0.4, 0.4, 0.05, 0.06, WHITE, 0.5, 0, 3)
+	shape(h, 0.64, 0.4, 0.05, 0.06, WHITE, 0.5, 0, 3)
+end
+
 BUILD.crown = function(h, color, px)
 	local base = shape(h, 0.5, 0.7, 0.74, 0.24, color, 0.15)
 	shade(base)
@@ -388,6 +404,7 @@ local ABILITY_ICON: { [string]: string } = {
 	lance = "target", -- iteration 7: Ele Vation's line shot
 	tether = "heart", -- Elephaid's link
 	anchor = "shield", -- Trunkillery's stance
+	cloak = "ghost", -- (iteration 9) Ele-Phantom's cloak
 }
 function Icons.forAbility(kind: any): string?
 	return if type(kind) == "string" then ABILITY_ICON[kind] else nil

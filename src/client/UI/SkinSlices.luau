@@ -549,6 +549,7 @@ local NAMES: { string } = {
 	"ui_card_legendary",
 	"ui_card_rare",
 	"ui_class_ele_fonte",
+	"ui_class_ele_phantom",
 	"ui_class_ele_vation",
 	"ui_class_elephaid",
 	"ui_class_elephante",

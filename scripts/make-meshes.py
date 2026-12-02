@@ -162,11 +162,16 @@ def face_kit(m: Model, skin, brow=None, follow="body", eyes=None, lift=1.25, thi
         kw["joint"] = np.mean([e[0] for e in eyes], axis=0)
     angry = m.group(brow, min_tris=40, piece="browsAngry")
     happy = m.group(brow, min_tris=40, piece="browsHappy")
-    for c, rr, R in eyes:
+    for c, rr0, R in eyes:
         fwd = R @ np.array([0, 0, -1.0])
         up = R @ np.array([0, 1.0, 0])
+        # small eyes (bosses designed at radius 1): bigger lids and brows so the
+        # expression reads at gameplay distance
+        boost = min(1.8, max(1.0, 0.14 / max(rr0[0], rr0[1])))
+        rr = rr0 * [boost, boost, 1.0]
+        lidk = [1.16, 1.14, 1.9] if boost <= 1.0 else [1.0 + 0.3 / boost, 1.0 + 0.3 / boost, 1.9]
         # (deep enough to swallow the iris / pupil / glints in front of the sclera)
-        m.ball(lid, c + fwd * rr[2] * 0.1, rr * [1.16, 1.14, 1.9], R, subdiv=1, piece="lids")
+        m.ball(lid, c + fwd * rr[2] * 0.1, rr * lidk, R, subdiv=1, piece="lids")
         m.ball(lash, c + fwd * rr[2] * 1.92 - up * rr[1] * 0.05, [rr[0] * 1.0, rr[1] * 0.13, rr[2] * 0.22], R, subdiv=0, piece="lids")
         sides = [(-np.sign(c[0]), 0.0)] if abs(c[0]) > 1e-3 else [(-1.0, rr[0] * 0.95), (1.0, rr[0] * 0.95)]
         for tc_x, off in sides:
@@ -174,7 +179,7 @@ def face_kit(m: Model, skin, brow=None, follow="body", eyes=None, lift=1.25, thi
             base = c + up * rr[1] * lift + fwd * rr[2] * bz - tc * off
             inner = base + tc * rr[0] * 0.85
             outer = base - tc * rr[0] * 0.95
-            t = max(rr[0], rr[1]) * thick
+            t = max(rr[0], rr[1]) * thick * (1.25 if boost > 1.0 else 1.0)
             angry.add(capsule(inner - up * rr[1] * 0.42 + fwd * rr[2] * 0.15, outer + up * rr[1] * 0.28, t))
             mid = (inner + outer) / 2 + up * rr[1] * 0.62
             happy.add(tube([outer + up * rr[1] * 0.2, mid, inner + up * rr[1] * 0.2], [t * 0.9, t, t * 0.9]))
@@ -2507,52 +2512,76 @@ def g_cheese_crumbs():  # little cheese wedges and crumbs
     return m
 
 
-PORTAL_R = 6.0  # ArenaBuilder.PORTAL_RADIUS (the server's Neon pool, seams and tips stay)
+PORTAL_R = 6.0  # ArenaBuilder.PORTAL_RADIUS (the server's Neon pool, seams, tips, column stay)
+RIND = rgb(214, 150, 60)
+RIND_D = rgb(170, 110, 44)
 
 
-def _rind_ring(m, rind, cheese):
-    ring = m.group(rind, min_tris=900)
-    for i in range(16):
-        a = (i + 0.5) / 16 * 2 * math.pi
-        c = (math.cos(a) * PORTAL_R, 0.4, math.sin(a) * PORTAL_R)
-        ring.add(rbox(c, (1.0, 0.42, 0.66), r=0.18, R=rot(0, -math.degrees(a), 0)))
-    pil = m.group(cheese, min_tris=700)
+def _dais(m):
+    """A round stone dais (an annulus: the Neon pool shows in the middle) with a
+    raised rind rim, carved cheese-wheel trim and six solid pillars cupping the
+    server's Neon tips."""
+    d = m.group(STONE, min_tris=500)
+    d.add(cyl((0, 0.3, 0), 0.6, PORTAL_R + 1.9, round_=0.15))
+    d.sub(cyl((0, 0.3, 0), 1.2, PORTAL_R - 0.35), k=0.08)
+    rim = m.group(RIND, min_tris=400)
+    rim.add(torus((0, 0.62, 0), PORTAL_R, 0.36))
+    trim = m.group(CHEESE, min_tris=350)
+    for i in range(12):
+        a = (i + 0.5) / 12 * 2 * math.pi
+        x, z = math.cos(a) * (PORTAL_R + 1.9), math.sin(a) * (PORTAL_R + 1.9)
+        trim.add(cyl((x, 0.32, z), 0.22, 0.42, rot(0, -math.degrees(a), 90), round_=0.06))
+    pil = m.group(RIND_D, min_tris=500)
     for i in range(6):
         a = i / 6 * 2 * math.pi
         x, z = math.cos(a) * (PORTAL_R + 1), math.sin(a) * (PORTAL_R + 1)
-        pil.add(cone((x, 0, z), (x, 4.45, z), 0.72, 0.42))
-        pil.sub(sphere((x + math.cos(a) * 0.5, 2.2, z + math.sin(a) * 0.5), 0.22), k=0.05)
-        pil.add(cyl((x, 4.5, z), 0.25, 0.55, round_=0.08), k=0.08)
-    return ring, pil
+        pil.add(rbox((x, 2.5, z), (0.55, 2.2, 0.55), r=0.18, R=rot(0, -math.degrees(a), 0)))
+        pil.add(cyl((x, 4.45, z), 0.3, 0.62, round_=0.08), k=0.05)
+        pil.sub(sphere((x, 4.75, z), 0.38), k=0.03)  # cup for the Neon tip
+    return d
 
 
 @prop("obj_portal", kind="objective")
-def o_portal():  # the Rind Gate: rind stones round the pool, cheese pillars cupping the Neon tips
+def o_portal():  # the Rind Gate: dais + a solid upright rind ring (Stargate-like) over the pool
     m = Model("obj_portal", BUDGET_PROP, radius=PORTAL_R)
-    _rind_ring(m, rgb(214, 150, 60), rgb(255, 201, 60))
+    _dais(m)
+    ring = m.group(RIND, min_tris=600)
+    ring.add(torus((0, 5.6, PORTAL_R * 0.15), 5.0, 0.6, rot(90, 0, 0)))
+    ring.inter(plane((0, -1, 0), -0.4))
+    st = m.group(STONE_D, min_tris=300)
+    for a in (0, 45, 90, 135, 180):
+        r_ = math.radians(a)
+        st.add(rbox((math.cos(r_) * 5.0, 5.6 + math.sin(r_) * 5.0, PORTAL_R * 0.15), (0.45, 0.45, 0.75), r=0.12, R=rot(0, 0, a)))
+    for sx in (-1, 1):
+        st.add(rbox((sx * 5.0, 0.9, PORTAL_R * 0.15), (0.8, 0.5, 0.9), r=0.15))
     return m
 
 
 @prop("obj_extract_gate", kind="objective")
-def o_extract_gate():  # the Rind Gate in the extraction window: a rind arch with a raised portcullis
+def o_extract_gate():  # the Rind Gate in the extraction window: dais + a sturdy arch, raised portcullis
     m = Model("obj_extract_gate", BUDGET_PROP, radius=PORTAL_R)
-    rind, cheese = rgb(214, 150, 60), rgb(255, 201, 60)
-    _rind_ring(m, rind, cheese)
+    _dais(m)
+    zc = PORTAL_R * 0.15
     t = m.group(STONE, min_tris=500)
     for sx in (-1, 1):
-        x = sx * (PORTAL_R + 1.6)
-        t.add(rbox((x, 4.0, 0), (0.9, 4.0, 0.9), r=0.25))
-        t.add(cone((x, 8.0, 0), (x, 9.6, 0), 1.15, 0.1), k=0.1)
-    arch = m.group(rind, min_tris=500)
-    arch.add(torus((0, 7.2, 0), PORTAL_R + 1.6, 0.55, rot(90, 0, 0)))
-    arch.inter(plane((0, -1, 0), -7.2))
-    pc = m.group(METAL_D, min_tris=300)
+        t.add(rbox((sx * 7.4, 3.6, zc), (1.0, 3.6, 1.0), r=0.25))
+        t.add(cone((sx * 7.4, 7.2, zc), (sx * 7.4, 8.8, zc), 1.2, 0.15), k=0.1)
+    arch = m.group(RIND, min_tris=500)
+    arch.add(torus((0, 7.0, zc), 6.6, 0.85, rot(90, 0, 0)))
+    arch.inter(plane((0, -1, 0), -7.0))
+    arch.add(rbox((0, 13.6, zc), (0.8, 0.7, 0.95), r=0.15), k=0.1)  # keystone
+    pc = m.group(METAL_D, min_tris=500, res=0.09)
     for i in range(-3, 4):
-        pc.add(cone((i * 1.6, 13.4 - abs(i) * 0.5, 0), (i * 1.6, 9.6, 0), 0.2, 0.05))
-    pc.add(cyl((0, 10.6, 0), 10.2, 0.18, rot(0, 0, 90), round_=0.04))
-    fl = m.group(CHEESE, min_tris=200)
-    fl.add(rbox((0, 13.5, 0), (1.3, 0.75, 0.06), r=0.05))
-    m.group(METAL_D, min_tris=60).add(cyl((0, 13.0, 0.0), 2.6, 0.06))
+        x = i * 1.25
+        top = 7.0 + math.sqrt(max(0.0, 5.75 ** 2 - x * x))
+        pc.add(cyl((x, (9.4 + top) / 2, zc), top - 9.4, 0.22, round_=0.05))
+        pc.add(cone((x, 9.45, zc), (x, 8.7, zc), 0.2, 0.03))  # spikes
+    for y in (9.9, 11.0, 12.0):
+        w = math.sqrt(max(0.0, 5.75 ** 2 - (y - 7.0) ** 2))
+        pc.add(cyl((0, y, zc), 2 * w, 0.2, rot(0, 0, 90), round_=0.05))
+    fl = m.group(CHEESE, min_tris=150)
+    fl.add(rbox((0, 15.4, zc), (1.3, 0.75, 0.08), r=0.05))
+    m.group(METAL_D, min_tris=60).add(cyl((0, 15.0, zc), 2.2, 0.08))
     return m
 
 

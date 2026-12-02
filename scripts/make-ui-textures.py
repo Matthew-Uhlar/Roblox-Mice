@@ -1358,6 +1358,19 @@ def shell_details(c):
     c.tint((200, 160, 70), m_rrect(c, 42, 84, 86, 94, 3), 0.85)
 
 
+# iteration 9 (team Client): Ele-Phantom, a hooded phantom with a ragged hem
+def sym_phantom(c):
+    head = m_ellipse(c, 64, 52, 30, 30)
+    body = m_rrect(c, 34, 52, 94, 96, 4)
+    hem = m_poly(c, [(34, 94), (94, 94), (94, 108), (84, 98), (74, 108), (64, 98), (54, 108), (44, 98), (34, 108)])
+    eyes = union(m_ellipse(c, 53, 54, 6, 8), m_ellipse(c, 75, 54, 6, 8))
+    return sub(union(head, body, hem), eyes)
+
+
+def phantom_details(c):
+    c.paint((190, 230, 255), union(m_ellipse(c, 53, 56, 3, 4), m_ellipse(c, 75, 56, 3, 4)), 0.9)
+
+
 CLASS_EMBLEMS = {
     "elephante": ((214, 70, 58), sym_fist, fist_details),
     "ele_fonte": ((56, 136, 230), sym_drop, None),
@@ -1370,6 +1383,7 @@ CLASS_EMBLEMS = {
     "ele_vation": ((86, 104, 140), sym_scope, None),
     "elephaid": ((228, 92, 128), sym_medcross, medcross_details),
     "trunkillery": ((112, 124, 70), sym_shell, shell_details),
+    "ele_phantom": ((92, 74, 140), sym_phantom, phantom_details),  # iteration 9
 }
 
 

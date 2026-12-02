@@ -94,6 +94,7 @@ local BUILD_GLYPH: { [any]: string } = {
 	lance = "🎯", -- iteration 7: Ele Vation / Elephaid / Trunkillery
 	tether = "💗",
 	anchor = "⚓",
+	cloak = "👻", -- (iteration 9) Ele-Phantom
 }
 local SLOT_GLYPH = { "💥", "✨", "🌀", "⭐" }
 

@@ -157,6 +157,7 @@ GameFeel.KIND_SOUND = table.freeze({
 	lance = { "crit", 0.3 },
 	tether = { "levelUpChime", -0.3 },
 	anchor = { "stomp", -0.4 },
+	cloak = { "tele", 0.3 }, -- (iteration 9) Ele-Phantom
 } :: { [string]: { any } })
 
 -- Signature trumpet pitch per class (one distinct trumpet per class).

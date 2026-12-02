@@ -357,6 +357,33 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 		})
 	end)
 
+	-- (iteration 9, team Client) a Cheese Vault being robbed: a cheese in a ring in the
+	-- robbing squad's colour, kept on the rim when off-map (it is a PvP hotspot)
+	pool("heist", function()
+		local f = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Size = UDim2.fromOffset(18, 18),
+			BackgroundColor3 = C.shade,
+			BackgroundTransparency = 0.2,
+			ZIndex = Minimap.LAYER.poi + 4,
+			Parent = layer,
+		})
+		Theme.round().Parent = f
+		Theme.stroke(C.gold, 2).Parent = f
+		local icon = Theme.icon("cheese", 12, C.gold, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Parent = f,
+		})
+		for _, d in icon:GetDescendants() do
+			if d:IsA("GuiObject") then
+				d.ZIndex = Minimap.LAYER.poi + 5
+			end
+		end
+		icon.ZIndex = Minimap.LAYER.poi + 5
+		return f
+	end)
+
 	pool("site", function()
 		local f = make("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -450,7 +477,9 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 	------------------------------------------------------------------
 	-- World data from Fx
 	------------------------------------------------------------------
-	local pois: { [number]: { kind: string, x: number, z: number, done: boolean, active: boolean } } = {}
+	-- heist (iteration 9): the squad robbing a Cheese Vault (Fx vault start / poi state)
+	local pois: { [number]: { kind: string, x: number, z: number, done: boolean, active: boolean, heist: number? } } =
+		{}
 	local bossId: number? = nil
 	local bossX, bossZ = 0, 0
 	local portal: { x: number, z: number }? = nil
@@ -478,7 +507,18 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 							z = tonumber(ev.z) or 0,
 							done = ev.state == "done",
 							active = ev.active == true,
+							heist = if ev.startedAt ~= nil and ev.state == "active" then tonumber(ev.squad) else nil,
 						}
+					end
+				elseif t == "vault" then -- (iteration 9, team Client) Cheese Vault heist marker
+					local e = pois[tonumber(ev.id) or -1]
+					if e then
+						local ph = tostring(ev.phase or "")
+						if ph == "start" and ev.heist == true then
+							e.heist = tonumber(ev.squad)
+						elseif ph == "done" or ph == "fail" then
+							e.heist = nil
+						end
 					end
 				elseif t == "poiDone" then
 					local e = pois[tonumber(ev.id) or -1]
@@ -758,6 +798,10 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 			if not x or not z then
 				return
 			end
+			-- (iteration 9, team Client) a cloaked rival Ele-Phantom is not on your radar
+			if not isMate and model and model:GetAttribute("Cloaked") == true then
+				return
+			end
 			local bounty = holders[tostring(id)] == true
 			if not isMate and not Minimap.inSight(x, z, cx, cz) and not bounty then
 				return
@@ -810,6 +854,16 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 		end
 
 		for _, p in pois do
+			if p.heist ~= nil and not p.done then -- (iteration 9) heist marker, rim-clamped
+				local px, py = Minimap.project(p.x, p.z, cx, cz, range, radius, nil, yaw)
+				local m = place("heist", px, py)
+				local st = m:FindFirstChildOfClass("UIStroke")
+				if st then
+					local c = if SquadColors then SquadColors.rgb(p.heist) else nil
+					st.Color = if type(c) == "table" then Color3.fromRGB(c[1], c[2], c[3]) else C.gold
+					st.Thickness = 2 + math.abs(math.sin(os.clock() * 4)) * 1.5
+				end
+			end
 			if isSiteKind(p.kind) then
 				local px, py, clamped = Minimap.project(p.x, p.z, cx, cz, range, radius, nil, yaw)
 				if not clamped then

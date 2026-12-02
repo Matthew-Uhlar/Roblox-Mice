@@ -63,6 +63,7 @@ local FORM: { [string]: string } = {
 	hover = "self",
 	repair = "self",
 	anchor = "self",
+	cloak = "self", -- (iteration 9) Ele-Phantom: self (+ squad in `area`)
 }
 
 export type Shape = {

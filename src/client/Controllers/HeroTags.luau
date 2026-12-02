@@ -499,7 +499,9 @@ local function refresh(e: Entry, mySquad: number?)
 	local lbl = HeroTagMath.label(nameOf(e), if rel == "ally" then levelOf(e.id) else nil)
 	e.dead = key:GetAttribute(if e.isBot then "Dead" else "Spectator") == true
 	local adornee = e.head or e.root
-	if e.dead or not adornee then
+	-- (iteration 9, team Client) a cloaked rival shows no name tag (only Cloak's shimmer)
+	local hidden = rel ~= "ally" and rel ~= "self" and key:GetAttribute("Cloaked") == true
+	if e.dead or not adornee or hidden then
 		freeTag(e.tag)
 		e.tag = nil
 	else
