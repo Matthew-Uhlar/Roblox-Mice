@@ -74,6 +74,7 @@ FxFilter.ALWAYS = table.freeze({
 	"champ", -- v3 Mouse Champion spawn / enrage / dead (map marker, announcement)
 	"rally", -- v3 Captain Whiskers' rally circle
 	"storm", -- v4 The Melt: the circle (ring, timer, minimap)
+	"formation", -- (iteration 9, team Gameplay) Herd Formation links changed (id = the hero)
 })
 
 -- Cosmetic Fx of a hero (fx.id = that hero). Mouse explosions (fuse "boom", no

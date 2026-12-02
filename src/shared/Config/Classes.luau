@@ -432,7 +432,7 @@ local defs: { [string]: ClassDef } = {
 			pierce = 99,
 			area = 7,
 			knockback = 2,
-			pvpMult = 0.8,
+			pvpMult = 0.7, -- (CombatTtk) 0.8 was the fastest 1v1 (16 s) before any ambush
 		},
 		ability = {
 			kind = "cloak",

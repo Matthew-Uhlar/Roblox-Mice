@@ -108,6 +108,10 @@ T.describe("Integration › shrine buffs and rewards", function()
 		local sim = H.new({ seed = 5, maxStages = 1, onTick = quickWin(), extractPolicy = stay })
 		sim:playRun()
 		local m = sim.human
+		-- (iteration 9) drop leftover timed squad buffs (a Champion's Might from the run
+		-- would expire with the shrine's and skew the comparison)
+		sim.buffs[m.squad] = {}
+		sim:_refreshStats()
 		-- the World's speed before the buff: run-shop ranks (World.setRunMods) stack on m.stats
 		local base = sim.world:getPlayer(m.id).moveSpeed
 		local others = {}

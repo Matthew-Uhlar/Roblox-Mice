@@ -541,10 +541,10 @@ function BotAnimator.step(dt: number, focus: Vector3?)
 		if Face and #r.face > 0 then
 			local st0 = r.st
 			local mood = "calm"
-			if st0.swing > 0 or st0.cast > 0 then
+			if r.mood and now < r.moodUntil then
+				mood = r.mood -- (an explicit mood: the level-up beams through a fight)
+			elseif st0.swing > 0 or st0.cast > 0 then
 				mood = "angry"
-			elseif r.mood and now < r.moodUntil then
-				mood = r.mood
 			elseif cheer then
 				mood = "happy"
 			end

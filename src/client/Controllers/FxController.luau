@@ -3722,6 +3722,17 @@ local handlers: { [string]: (any) -> () } = {
 		-- else the nearest-hero test in Visuals/Juice)
 		local mine = true
 		local by = tonumber(ev.by)
+		-- (iteration 9, team Mesh) directional hit react: the mouse / boss leans
+		-- away from the hero who hit it (else from your own hero, like the sparks)
+		do
+			local hr = horde()
+			if hr and hr.hitFrom and ev.id ~= nil then
+				local src = if by ~= nil then characterRoot(by) else me
+				if src then
+					hr.hitFrom(tonumber(ev.id), src.Position.X, src.Position.Z)
+				end
+			end
+		end
 		if by ~= nil then
 			mine = by == State.localUserId()
 		elseif V4.Juice then
@@ -3825,7 +3836,13 @@ local handlers: { [string]: (any) -> () } = {
 		showNumber(x, z, "-" .. tostring(math.floor(amount + 0.5)), COLORS.red, id == State.localUserId())
 		-- iter1: hit react on elephants (bots and Herd Suit players)
 		if id and BotAnimator and BotAnimator.hit then
-			BotAnimator.hit(id)
+			-- (iteration 9, team Mesh) lean away from the attacker (`by` = enemy id)
+			local ax, az = nil, nil
+			local hr0 = horde()
+			if hr0 and hr0.position and ev.by ~= nil then
+				ax, az = hr0.position(tonumber(ev.by) or -1)
+			end
+			BotAnimator.hit(id, ax, az)
 		end
 		-- the mouse that bit lunges (HordeRenderer ignores ids it does not draw)
 		local hr = horde()
@@ -4420,6 +4437,10 @@ function FxController.init()
 				local root = characterRoot(State.localUserId())
 				if root then
 					V4.Juice.levelUp(root.Position, Particles)
+					-- (iteration 9, team Mesh) a happy face on a level-up
+					if BotAnimator and BotAnimator.mood then
+						BotAnimator.mood(State.localUserId(), "happy", 2)
+					end
 					punch(root.Position.X, root.Position.Z, 0.6)
 				end
 			end

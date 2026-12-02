@@ -169,7 +169,7 @@ T.describe("New POIs", function()
 		local slot = r[1].items[1].slot
 		T.eq(w:gearOf(1)[slot].id, r[1].items[1].id, "equipped")
 	end)
-	T.it("Cheese Vault: 8 s, announced to everyone, 2 items + a big pot", function()
+	T.it("Cheese Vault (iteration 9 heist): 20 s, nearby squads alerted, 3 items + a big pot", function()
 		local w = newWorld(6)
 		addHero(w, 1, 0, 0, 1)
 		addHero(w, 2, 70, 0, 2)
@@ -179,16 +179,17 @@ T.describe("New POIs", function()
 		local alert = of(evs, "type", "poiAlert")
 		T.eq(#alert, 1)
 		T.eq(alert[1].squad, 1)
-		local vfx = of(fx, "t", "vault")
+		local vfx = of(of(fx, "t", "vault"), "phase", "start")
 		T.eq(#vfx, 1)
-		T.eq(vfx[1].phase, "start")
-		local fx2, evs2 = run(w, 8)
+		-- (iteration 9) heist mice surge at the vault: keep this hero alive for the check
+		w.players[1].invulnUntil = math.huge
+		local fx2, evs2 = run(w, Config.get("cheese_vault").channel :: number)
 		local r = of(evs2, "type", "poiReward")
 		T.eq(#r, 1)
 		T.eq(r[1].kind, "vault")
 		T.eq(r[1].cheese, Config.vaultCheese(1, 1))
 		T.eq(#r[1].items, (Config.get("cheese_vault") :: any).gearItems) -- v3: 3
-		T.eq(#of(fx2, "t", "vault"), 1, "phase done")
+		T.eq(#of(of(fx2, "t", "vault"), "phase", "done"), 1, "phase done")
 		T.eq(poiOf(w, id).state, "done")
 		-- the second item went to the ground (hero 1's slot may be taken) or to a slot
 		local held = 0

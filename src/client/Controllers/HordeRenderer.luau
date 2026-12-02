@@ -1396,10 +1396,11 @@ local function render(dt: number)
 				count += 1
 				moveParts[count] = p
 				local cf: CFrame
-				if sp.cond == "elite" and not elite then
-					cf = PARK
-				elseif sp.face and not (Face and Face.shows(sp.face, faceBlink, faceMood)) then
-					cf = PARK
+				if
+					(sp.cond == "elite" and not elite)
+					or (sp.face and not (Face and Face.shows(sp.face, faceBlink, faceMood)))
+				then
+					cf = PARK -- (iteration 9: face pieces of other expressions too)
 				elseif sp.ground then
 					-- iter3 (T-26): contact shadows / rings stay flat under a tipping body
 					cf = base * sp.offset

@@ -14,6 +14,7 @@
 --   * lite rocks  -> two extra boulders and a moss cap
 --   * lite POIs   -> a ring of 6 marker stones and a pennant in the POI colour
 -- Nothing collides or is queryable; low-spec devices skip it.
+-- iteration 9: also streams the per-biome ground detail meshes (GroundMeshes).
 
 local DetailStreamer = {}
 
@@ -277,9 +278,23 @@ do
 	end
 end
 
+-- iteration 9 (team Mesh): per-biome ground detail meshes (Visuals/GroundMeshes).
+local GroundMeshes: any = nil
+do
+	local inst = script.Parent:FindFirstChild("GroundMeshes")
+	if inst and inst:IsA("ModuleScript") then
+		local ok, mod = pcall(require, inst)
+		GroundMeshes = if ok then mod else nil
+	end
+end
+DetailStreamer.GroundMeshes = GroundMeshes
+
 function DetailStreamer.init(lowSpec: boolean, mobile: boolean)
 	if MeshDress then
 		pcall(MeshDress.init, lowSpec or mobile)
+	end
+	if GroundMeshes then
+		pcall(GroundMeshes.init, lowSpec, mobile)
 	end
 	enabled = not lowSpec
 	view = if mobile then DetailStreamer.VIEW_MOBILE else DetailStreamer.VIEW
@@ -292,6 +307,13 @@ function DetailStreamer.step(dt: number, focus: Vector3)
 		if not ok then
 			warn("[Trunkfall] MeshDress: " .. tostring(err))
 			MeshDress = nil
+		end
+	end
+	if GroundMeshes then
+		local ok, err = pcall(GroundMeshes.step, dt, focus)
+		if not ok then
+			warn("[Trunkfall] GroundMeshes: " .. tostring(err))
+			GroundMeshes = nil
 		end
 	end
 	if not enabled then

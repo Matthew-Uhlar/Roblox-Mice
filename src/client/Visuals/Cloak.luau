@@ -7,9 +7,12 @@
 -- restored exactly). Team Client wires it (who is cloaked, who may see the
 -- shimmer: own squad / rivals within the reveal range).
 --
---   Cloak.apply(model, on, strength?)   strength 0..1: 1 = barely there
+--   Cloak.apply(model, on, strength?)   strength 0..1: 0.9 = barely there
 --                                       (rivals in range), 0.6 = clearly ghosted
---                                       (yourself / your squad); default 0.85
+--                                       (yourself / your squad), 1 = hidden;
+--                                       default 0.85 (call again to change it)
+--   Cloak.strengthFor(ownSquad, dist)   the contract: own squad 0.6, rivals
+--                                       0.9 within REVEAL (18) studs, else 1
 --   Cloak.step(dt)                      every frame: the shimmer ripple
 --   Cloak.isCloaked(model) -> boolean   (BotAnimator leaves the face alone)
 --   Cloak.clear()                       uncloak everything
@@ -31,7 +34,23 @@ local cloaked: { [Instance]: Entry } = {}
 local t = 0
 
 local function shimmerAt(strength: number, i: number): number
+	if strength >= 1 then
+		return 1 -- hidden (a rival beyond the reveal range)
+	end
 	return math.clamp(strength + math.sin(t * Cloak.SPEED + i * 0.9) * Cloak.RIPPLE, 0, 0.98)
+end
+
+-- The lead's contract (model attribute "Cloaked" = true): your own squad sees a
+-- translucent ghost, rivals see the shimmer within REVEAL studs and nothing
+-- beyond. -> the strength to pass to Cloak.apply.
+Cloak.REVEAL = 18
+Cloak.OWN = 0.6
+Cloak.RIVAL = 0.9
+function Cloak.strengthFor(ownSquad: boolean, distance: number): number
+	if ownSquad then
+		return Cloak.OWN
+	end
+	return if distance <= Cloak.REVEAL then Cloak.RIVAL else 1
 end
 
 local function restore(e: Entry)
@@ -61,9 +80,14 @@ function Cloak.apply(model: Instance, on: boolean, strength: number?)
 		cloaked[model] = e
 	end
 	local entry = e :: Entry
-	entry.strength = math.clamp(tonumber(strength) or 0.85, 0, 0.98)
+	entry.strength = math.clamp(tonumber(strength) or 0.85, 0, 1)
 	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") and not entry.parts[d] and d.Transparency < 1 and d.LocalTransparencyModifier < 1 then
+		if
+			d:IsA("BasePart")
+			and not entry.parts[d]
+			and d.Transparency < 1
+			and d.LocalTransparencyModifier < 1
+		then
 			entry.parts[d] = { ltm = d.LocalTransparencyModifier, material = d.Material }
 			table.insert(entry.order, d)
 			if Cloak.GLASS and d.Material ~= Enum.Material.Neon then

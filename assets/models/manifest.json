@@ -1026,66 +1026,6 @@
     "description": "Trunkfall mouse mesh mouse_rat_runner (procedural, animation pieces, scripts/make-meshes.py)"
   },
   {
-    "name": "icon_cos_atlas_1",
-    "path": "../icons/icon_cos_atlas_1.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_1"
-  },
-  {
-    "name": "icon_cos_atlas_2",
-    "path": "../icons/icon_cos_atlas_2.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_2"
-  },
-  {
-    "name": "icon_cos_atlas_3",
-    "path": "../icons/icon_cos_atlas_3.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_3"
-  },
-  {
-    "name": "icon_cos_atlas_4",
-    "path": "../icons/icon_cos_atlas_4.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_4"
-  },
-  {
-    "name": "icon_cos_atlas_5",
-    "path": "../icons/icon_cos_atlas_5.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_5"
-  },
-  {
-    "name": "icon_cos_atlas_6",
-    "path": "../icons/icon_cos_atlas_6.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_6"
-  },
-  {
-    "name": "icon_cos_atlas_7",
-    "path": "../icons/icon_cos_atlas_7.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_7"
-  },
-  {
-    "name": "icon_cos_atlas_8",
-    "path": "../icons/icon_cos_atlas_8.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_8"
-  },
-  {
-    "name": "icon_cos_atlas_9",
-    "path": "../icons/icon_cos_atlas_9.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_9"
-  },
-  {
-    "name": "icon_cos_atlas_10",
-    "path": "../icons/icon_cos_atlas_10.png",
-    "type": "Image",
-    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_10"
-  },
-  {
     "name": "ui_class_ele_vation",
     "path": "../ui/ui_class_ele_vation.png",
     "type": "Image",
@@ -1336,5 +1276,113 @@
     "path": "meshes/wpn_trunkillery.glb",
     "type": "Model",
     "description": "Trunkfall weapon mesh wpn_trunkillery (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "gd_cheese_crumbs",
+    "path": "meshes/gd_cheese_crumbs.glb",
+    "type": "Model",
+    "description": "Trunkfall detail mesh gd_cheese_crumbs (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "gd_grass_tuft",
+    "path": "meshes/gd_grass_tuft.glb",
+    "type": "Model",
+    "description": "Trunkfall detail mesh gd_grass_tuft (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "gd_pebbles",
+    "path": "meshes/gd_pebbles.glb",
+    "type": "Model",
+    "description": "Trunkfall detail mesh gd_pebbles (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "obj_cheese_vault",
+    "path": "meshes/obj_cheese_vault.glb",
+    "type": "Model",
+    "description": "Trunkfall objective mesh obj_cheese_vault (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "obj_extract_gate",
+    "path": "meshes/obj_extract_gate.glb",
+    "type": "Model",
+    "description": "Trunkfall objective mesh obj_extract_gate (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "obj_portal",
+    "path": "meshes/obj_portal.glb",
+    "type": "Model",
+    "description": "Trunkfall objective mesh obj_portal (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "wpn_ele_phantom",
+    "path": "meshes/wpn_ele_phantom.glb",
+    "type": "Model",
+    "description": "Trunkfall weapon mesh wpn_ele_phantom (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "icon_cos_atlas_1",
+    "path": "../icons/icon_cos_atlas_1.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_1"
+  },
+  {
+    "name": "icon_cos_atlas_2",
+    "path": "../icons/icon_cos_atlas_2.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_2"
+  },
+  {
+    "name": "icon_cos_atlas_3",
+    "path": "../icons/icon_cos_atlas_3.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_3"
+  },
+  {
+    "name": "icon_cos_atlas_4",
+    "path": "../icons/icon_cos_atlas_4.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_4"
+  },
+  {
+    "name": "icon_cos_atlas_5",
+    "path": "../icons/icon_cos_atlas_5.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_5"
+  },
+  {
+    "name": "icon_cos_atlas_6",
+    "path": "../icons/icon_cos_atlas_6.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_6"
+  },
+  {
+    "name": "icon_cos_atlas_7",
+    "path": "../icons/icon_cos_atlas_7.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_7"
+  },
+  {
+    "name": "icon_cos_atlas_8",
+    "path": "../icons/icon_cos_atlas_8.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_8"
+  },
+  {
+    "name": "icon_cos_atlas_9",
+    "path": "../icons/icon_cos_atlas_9.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_9"
+  },
+  {
+    "name": "icon_cos_atlas_10",
+    "path": "../icons/icon_cos_atlas_10.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_10"
+  },
+  {
+    "name": "icon_cos_atlas_11",
+    "path": "../icons/icon_cos_atlas_11.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_11"
   }
 ]

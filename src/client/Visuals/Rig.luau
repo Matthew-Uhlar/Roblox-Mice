@@ -690,7 +690,11 @@ local function poseMouse(st: State, D: { CFrame }, k: number, detail: number)
 	local bob = abs(sg) * 0.1 * m + breath
 	local flinch = punch(st.flinch, 0.25)
 	D[BODY] = CFrame.new(0, bob, 0)
-		* ANG(-0.1 * m - lunge * 0.18 - flinch * 0.25 * st.hitZ, 0, sin(g) * 0.06 * m + flinch * 0.2 * st.hitX)
+		* ANG(
+			-0.1 * m - lunge * 0.18 - flinch * 0.25 * st.hitZ,
+			0,
+			sin(g) * 0.06 * m + flinch * 0.2 * st.hitX
+		)
 	if detail >= 2 then
 		D[HEAD], D[EARL], D[EARR], D[TAIL], D[TAIL2], D[WEAPON] = IDENT, IDENT, IDENT, IDENT, IDENT, IDENT
 		return

@@ -53,6 +53,23 @@ models near the camera (cap 70, 30 on low-spec; Neon state accents stay), and
 `BuildModels` uses the build meshes. All honour `Config/Visuals.USE_MESHES` and the
 player setting Models: Classic, and fall back to the parts when a mesh is missing.
 
+**Iteration 9 meshes and runtime.** Faces: `hero_elephant` and every `boss_<id>` carry
+separate face pieces with a `cond` (client `Visuals/Face`): `lids` (blink),
+`browsAngry` (angry), `browsHappy` (happy); the hero also `brows` / `mouth` (calm),
+`mouthAngry`, `mouthHappy` (all ride the `head` bone). Boss face pieces copy the
+bone / joint / anim of the piece they sit on, so they move with it (and with its
+telegraph pose). HordeRenderer parks the pieces of other expressions (blink idle,
+angry on wind-up / strike / roar / enrage, happy after landing a hit, shut when
+dying); server `MeshSuit` tags hero pieces with `FaceCond` and BotAnimator shows
+the expression (angry on attack / cast, happy on level-up and StageClear /
+Results). Missing face pieces are tolerated (old templates keep the neutral
+face). New: `gd_grass_tuft / gd_pebbles / gd_cheese_crumbs` (client
+`Visuals/GroundMeshes`, streamed by DetailStreamer, per-biome mix and tint, cap
+110 / 40 mobile / off low-spec), `obj_portal` / `obj_extract_gate` (MeshDress on
+the Rind Gate, the gate during the Extraction window), `obj_cheese_vault`
+(MeshDress, scale 1 in the bunker's facing), `wpn_ele_phantom`. Cloak shimmer
+helper: client `Visuals/Cloak`.
+
 ## How a generated mesh reaches the game
 
 1. Generate an image from the prompt below, then image-to-3D, and export `.glb`

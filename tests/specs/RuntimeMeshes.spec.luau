@@ -287,6 +287,69 @@ T.describe("HordeRenderer with mesh assets", function()
 		end)
 		T.eq(tex, TEX, "up: textured")
 	end)
+	T.it("(iter9) hero face pieces: neutral by default, driven by BotAnimator", function()
+		local bot, view = botParts(r)
+		T.truthy(bot and view, "a bot")
+		T.eq(bot:FindFirstChild("Mesh_lids"):GetAttribute("FaceCond"), "blink", "lids carry FaceCond")
+		T.eq(bot:FindFirstChild("Mesh_mouthHappy"):GetAttribute("Bone"), "head", "mouth rides the head")
+		local BotAnimator = r.rt:clientModule(r.client, "Client.Visuals.BotAnimator")
+		local id = bot:GetAttribute("BotId")
+		r.rt:runIn(r.client, function()
+			BotAnimator.mood(id, "happy", 5)
+		end)
+		r.rt:advance(0.3)
+		local cam = r.rt:runIn(r.client, function()
+			return r.G.workspace.CurrentCamera and r.G.workspace.CurrentCamera.Focus.Position
+		end)
+		local near = cam and (view:GetPivot().Position - cam).Magnitude <= BotAnimator.SIMPLE
+		if near then
+			T.eq(ltm(r, view, "Mesh_mouthHappy"), 0, "happy mouth shown")
+			T.eq(ltm(r, view, "Mesh_mouth"), 1, "neutral mouth hidden")
+			T.eq(ltm(r, view, "Mesh_browsAngry"), 1, "angry brows hidden")
+		else
+			T.eq(ltm(r, view, "Mesh_browsAngry"), 1, "(far) angry brows hidden")
+		end
+	end)
+	T.it("(iter9) boss meshes carry face pieces that follow their piece", function()
+		local MM = r.rt:clientModule(r.client, "Client.Visuals.MeshModels")
+		local holder = r.rt:runIn(r.client, function()
+			local f = r.G.Instance.new("Folder")
+			f.Parent = r.G.workspace
+			return f
+		end)
+		local b = r.rt:runIn(r.client, function()
+			local t = r.rt:find("ReplicatedStorage.TrunkfallAssets.boss_serpent_sisters", r.client)
+			return MM.build(t, "boss_serpent_sisters", 4, holder, false)
+		end)
+		local faces = {}
+		for _, sp in b.specs do
+			if sp.face then
+				faces[sp.mesh] = sp
+			end
+		end
+		T.eq(faces.lids and faces.lids.face, "blink", "lids")
+		T.eq(faces.browsAngry and faces.browsAngry.follow, "head", "brows follow the head")
+		T.truthy(faces.browsAngry.anim and faces.browsAngry.anim.kind == "sway", "and sway with it")
+	end)
+	T.it("(iter9) ground detail meshes stream within the cap; Rind Gate / vault meshes resolve", function()
+		local GM = r.rt:clientModule(r.client, "Client.Visuals.GroundMeshes")
+		local MD = r.rt:clientModule(r.client, "Client.Visuals.MeshDress")
+		T.truthy(GM.stats.placed > 0, "ground meshes placed: " .. GM.stats.placed)
+		T.truthy(GM.stats.placed <= GM.MAX, "within the cap")
+		local ok = r.rt:runIn(r.client, function()
+			local m = r.G.Instance.new("Model")
+			m:SetAttribute("PoiId", "cheese_vault")
+			return MD.meshFor(m, false)
+		end)
+		T.eq(ok, "obj_cheese_vault", "vault mesh")
+		T.eq(
+			r.rt:runIn(r.client, function()
+				return MD.portalMesh()
+			end),
+			"obj_portal",
+			"portal mesh outside the extraction window"
+		)
+	end)
 	T.it("(iter8) builds come from the meshes (stretched barricade)", function()
 		local b = buildTurret(r)
 		T.truthy(b.turret, "mesh turret")
@@ -484,6 +547,64 @@ T.describe("Rig / BotAnimator: iteration 7 classes and ability kinds", function(
 				~= Rig.telePose({ axis = "x", wind = 0, strike = 0 }, st),
 			"wind-up turns the arm"
 		)
+	end)
+	T.it("(iter9) directional flinch, per-type mouse deaths, eased transitions, foot plant", function()
+		local function root(hx: number, hz: number): any
+			local st = Rig.newState(0)
+			Rig.hitFrom(st, hx, hz)
+			st.flinch = 0.25
+			return Rig.rootPose("mouse", st, 1)
+		end
+		T.truthy(root(1, 0).Position.X < -0.05, "hit from the right: pushed left")
+		T.truthy(root(-1, 0).Position.X > 0.05, "hit from the left: pushed right")
+		T.truthy(root(0, -1).Position.Z > 0.05, "hit from the front: pushed back")
+		local seen = {}
+		for _, id in { "mouse", "rat_runner", "chonk", "crumb_slinger", "fuse_mouse", "carrier" } do
+			T.truthy(Rig.DEATH[id], id .. " death")
+			local st = Rig.newState(0)
+			st.deathKind = id
+			st.dead = 0.5
+			local cf = Rig.rootPose("mouse", st, 1)
+			local key = string.format("%.2f %.2f %.2f", cf.Position.X, cf.Position.Y, cf.LookVector.Z)
+			T.falsy(seen[key], id .. " has its own death")
+			seen[key] = true
+		end
+		-- a wind-up released into a strike blends instead of popping
+		local st = Rig.newState(0)
+		st.windup = 1
+		Rig.step(st, 1 / 30, 0, 1, 2)
+		local rp0 = Rig.easeRoot(st, Rig.rootPose("biped", st, 1), 1 / 30)
+		st.windup, st.strike = 0, 0.001
+		Rig.step(st, 1 / 30, 0, 1, 2)
+		T.truthy(st.xfade > 0, "blend window opened")
+		local raw = Rig.rootPose("biped", st, 1)
+		local eased = Rig.easeRoot(st, raw, 1 / 30)
+		T.truthy(
+			(eased.Position - rp0.Position).Magnitude < (raw.Position - rp0.Position).Magnitude,
+			"eased toward the new pose"
+		)
+		local a, la = Rig.plant(0.3)
+		local _, lb = Rig.plant(2 * math.pi * 0.85)
+		T.eq(la, 0, "stance foot planted")
+		T.truthy(lb > 0.5 and a <= 1, "swing foot lifts")
+	end)
+	T.it("(iter9) Face rules and the cloak helper", function()
+		local Face = rt:serverModule("StarterPlayer.StarterPlayerScripts.Client.Visuals.Face")
+		T.truthy(Face.shows("blink", true, "calm") and not Face.shows("blink", false, "calm"), "lids")
+		T.truthy(Face.shows("calm", false, "calm") and not Face.shows("calm", false, "angry"), "calm")
+		T.truthy(Face.shows("angry", false, "angry") and not Face.shows("happy", false, "angry"), "moods")
+		T.truthy(Face.default("calm") and not Face.default("blink"), "neutral default")
+		local closed = 0
+		for i = 0, 999 do
+			if Face.blink(i * 0.01, 0.4) then
+				closed += 1
+			end
+		end
+		T.truthy(closed > 0 and closed < 120, "blinks now and then: " .. closed)
+		local Cloak = rt:serverModule("StarterPlayer.StarterPlayerScripts.Client.Visuals.Cloak")
+		T.eq(Cloak.strengthFor(true, 100), Cloak.OWN, "own squad: translucent")
+		T.eq(Cloak.strengthFor(false, 10), Cloak.RIVAL, "rival in range: shimmer")
+		T.eq(Cloak.strengthFor(false, 30), 1, "rival out of range: hidden")
 	end)
 	T.it("held casts keep their pose for the ability duration, then release", function()
 		local st = Rig.newState(0)

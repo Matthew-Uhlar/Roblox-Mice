@@ -23,6 +23,13 @@
 --            (World._refreshTotems -> world.squadDmg). Two squads inside hold it.
 --   cart     (v2) Shop Cart: a hero standing in it CART_OPEN s gets a personal
 --            poiReward "shop_cart_open"; RunDirector sells via world:takeCartOffer.
+--   heist    (iteration 9) Cheese Vault heist: a squad starts it by standing inside;
+--            fills over `channel` s while one of its standing heroes is inside and
+--            no rival is; fails after Config.HEIST_GRACE s without one (retry after
+--            HEIST_RETRY); mice surge every HEIST_SURGE_EVERY s. Fx {t="vault",
+--            phase="start"|"surge"|"contested"|"fail"|"done", squad, heist, alerted,
+--            alertR, startedAt, dur}; events poiAlert {heist, alerted}, heistFailed,
+--            poiReward {kind="vault", heist, rinds, whey, members, voucher?}.
 -- Every channel is CONTESTED (v2): only one squad progresses at a time (two
 -- squads inside: hold; a new squad drains the old one's progress first), a
 -- recently hurt hero does not channel, and the reward goes to that squad.

@@ -211,6 +211,60 @@ T.describe("MeshManifest", function()
 			T.truthy(type(info[name].shift) == "table" and #info[name].shift == 3, name .. " shift")
 		end
 	end)
+	-- iteration 9 (team Mesh)
+	T.it("(iter9) hero and boss faces: blink lids, angry / happy brows (+ hero mouths)", function()
+		local hero = pieces("hero_elephant")
+		for name, cond in
+			{
+				lids = "blink",
+				brows = "calm",
+				browsAngry = "angry",
+				browsHappy = "happy",
+				mouth = "calm",
+				mouthAngry = "angry",
+				mouthHappy = "happy",
+			}
+		do
+			T.truthy(hero[name], "hero_elephant has face piece " .. name)
+			T.eq(hero[name].cond, cond, "hero " .. name .. " cond")
+			T.eq(hero[name].bone, "head", "hero " .. name .. " rides the head")
+		end
+		for _, id in Bosses.ORDER do
+			local ps = pieces("boss_" .. id)
+			for name, cond in { lids = "blink", browsAngry = "angry", browsHappy = "happy" } do
+				T.truthy(ps[name], "boss_" .. id .. " has face piece " .. name)
+				T.eq(ps[name].cond, cond, "boss_" .. id .. " " .. name .. " cond")
+				local follow = ps[ps[name].bone or ""]
+				T.truthy(follow, "boss_" .. id .. " " .. name .. " follows a piece")
+				-- rides it rigidly: same joint and anim channel
+				T.eq(
+					serde.encode("json", ps[name].anim or {}),
+					serde.encode("json", follow.anim or {}),
+					id .. " anim"
+				)
+			end
+		end
+	end)
+	T.it("(iter9) ground detail, Rind Gate portal / extraction gate, Cheese Vault", function()
+		for _, n in { "gd_grass_tuft", "gd_pebbles", "gd_cheese_crumbs" } do
+			checkEntry(n, 260)
+			T.eq(info[n].kind, "detail")
+		end
+		for _, n in { "obj_portal", "obj_extract_gate", "obj_cheese_vault" } do
+			checkEntry(n, 2500)
+		end
+		checkEntry("wpn_ele_phantom", 900)
+		T.truthy(pieces("wpn_ele_phantom").glow.neon, "phantom edge is Neon")
+		-- the runtime knows them
+		local gm = fs.readFile("src/client/Visuals/GroundMeshes.luau")
+		for _, n in { "grass_tuft", "pebbles", "cheese_crumbs" } do
+			T.truthy(string.find(gm, '"' .. n .. '"', 1, true), "GroundMeshes uses gd_" .. n)
+		end
+		local md = fs.readFile("src/client/Visuals/MeshDress.luau")
+		for _, n in { "obj_portal", "obj_extract_gate", "obj_cheese_vault", "cheese_vault = true" } do
+			T.truthy(string.find(md, n, 1, true), "MeshDress: " .. n)
+		end
+	end)
 	T.it("names are unique", function()
 		local seen: { [string]: boolean } = {}
 		for _, e in manifest do
