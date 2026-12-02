@@ -84,6 +84,8 @@ T.describe("Integration › squad balance (solo human + 11 bots)", function()
 	-- iteration 1: the route gamble, v5 rinds, the human squad's stage-1 wipes
 	local tierCount: { [string]: number } = {}
 	local fullRinds: { number } = {}
+	local rindBySrc: { [string]: { number } } = {} -- (iteration 9)
+	local heists = 0 -- (iteration 9) Cheese Vault heists cracked (any squad) in 4-stage runs
 	local humanStage1Wipes = 0
 
 	T.it("plays " .. #SEEDS .. " unassisted matches", function()
@@ -100,6 +102,18 @@ T.describe("Integration › squad balance (solo human + 11 bots)", function()
 			end
 			if #r.stages >= 4 then
 				table.insert(fullRinds, r.rindsEarned or 0)
+				-- (iteration 9) the human's rinds by source (World rinds kinds + objectives)
+				local src = table.clone(r.rindSources or {})
+				src.objective = r.objectiveRinds or 0
+				for k, v in src do
+					rindBySrc[k] = rindBySrc[k] or {}
+					table.insert(rindBySrc[k], v)
+				end
+				local vaults = 0
+				for _, st in r.stages do
+					vaults += (st.poiRewards and st.poiRewards.vault) or 0
+				end
+				heists += vaults
 			end
 			if table.find(r.stages[1].eliminated, r.humanSquad) then
 				humanStage1Wipes += 1
@@ -300,6 +314,22 @@ T.describe("Integration › squad balance (solo human + 11 bots)", function()
 				rindMedian,
 				#fullRinds,
 				100 * humanStage1Wipes / n
+			)
+		)
+		local parts = {}
+		for k, list in rindBySrc do
+			local sum = 0
+			for _, v in list do
+				sum += v
+			end
+			table.insert(parts, string.format("%s %.0f", k, sum / math.max(1, #fullRinds)))
+		end
+		table.sort(parts)
+		print(
+			string.format(
+				"  [iter9] human rinds per 4-stage run (mean) by source: %s; vault heists cracked %.2f per run",
+				table.concat(parts, ", "),
+				heists / math.max(1, #fullRinds)
 			)
 		)
 		target(

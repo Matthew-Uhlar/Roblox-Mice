@@ -53,8 +53,9 @@ Formation.LINKS = table.freeze({
 	shield_wall = {
 		id = "shield_wall",
 		name = "Shield Wall",
-		description = "Tank + healer: +2 armor",
-		delta = { add = { armor = 2 } },
+		description = "Tank + healer: -8% damage taken from mice and bosses",
+		-- a % cut, not flat armor: flat armor zeroes small mouse hits on low-HP heroes
+		delta = { mul = { damageTakenMult = 0.92 } },
 	},
 	-- striker + support in the formation
 	crossfire = {

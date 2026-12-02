@@ -849,7 +849,8 @@ local function heistSurge(w: any, e: any)
 	for i = 1, n + elites do
 		local a = a0 + i / (n + elites) * math.pi * 2
 		local d = if e.hrng then e.hrng:range(ring[1], ring[2]) else ring[1]
-		local ok, enemy = pcall(w.spawnEnemy, w, nil, e.x + math.cos(a) * d, e.z + math.sin(a) * d, i <= elites)
+		local ok, enemy =
+			pcall(w.spawnEnemy, w, nil, e.x + math.cos(a) * d, e.z + math.sin(a) * d, i <= elites)
 		if ok and enemy then
 			spawned += 1
 		end

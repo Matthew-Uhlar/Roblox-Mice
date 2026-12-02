@@ -836,25 +836,26 @@ local function rivalsOf(self: Brain, view: View): { AllyView }
 end
 
 -- The rival worth an ambush: pickable (not protected / rookie-safe / noAmbush, not a
--- human squad in BOT_ONLY_HUNT_STAGES), visible, CLOAK_FOE_MIN..CLOAK_FOE_MAX away.
+-- human squad in BOT_ONLY_HUNT_STAGES), visible, CLOAK_FOE_MIN..CLOAK_FOE_MAX away. A
+-- downed rival comes first (slip in and finish it before its squad revives it).
 function BotBrain._ambushMark(self: Brain, view: View): AllyView?
 	local me = view.self
 	local st = if finite(view.stage) then view.stage :: number else 99
 	local best, bestD = nil, math.huge
 	for _, r in rivalsOf(self, view) do
 		local d = len(r.x - me.x, r.z - me.z)
+		local score = if r.downed then d - BotBrain.CLOAK_FOE_MAX else d
 		if
-			not r.downed
-			and not r.protected
+			not r.protected
 			and r.noAmbush ~= true
 			and not rookieSafe(view, r, self.id)
 			and not (st <= BotBrain.BOT_ONLY_HUNT_STAGES and (r.isBot == false or r.humanSquad == true))
 			and not BotBrain.hiddenFoe(r, me.x, me.z)
 			and d >= BotBrain.CLOAK_FOE_MIN
 			and d <= BotBrain.CLOAK_FOE_MAX
-			and d < bestD
+			and score < bestD
 		then
-			best, bestD = r, d
+			best, bestD = r, score
 		end
 	end
 	return best
@@ -909,7 +910,7 @@ function BotBrain._stalk(self: Brain, view: View, intent: Intent)
 		return
 	end
 	for _, r in rivalsOf(self, view) do
-		if r.id == self.stalkId and not r.downed and r.noAmbush ~= true then
+		if r.id == self.stalkId and r.noAmbush ~= true then
 			local d = len(r.x - me.x, r.z - me.z)
 			if d > 2 then
 				intent.moveX, intent.moveZ, intent.speedFrac = (r.x - me.x) / d, (r.z - me.z) / d, 1

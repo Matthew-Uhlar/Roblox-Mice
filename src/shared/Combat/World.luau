@@ -1212,10 +1212,13 @@ function World._updateFormation(self: World, now: number)
 		sizes[p.squad] = (sizes[p.squad] or 0) + 1
 	end
 	for _, q in self.playerList do
+		if not isStanding(q) then
+			continue -- a downed hero's stats are left alone until it stands again
+		end
 		local links: { string } = EMPTY_LINKS
 		local mates = 0
 		local broken = false
-		if isStanding(q) then
+		do
 			local classes = { q.classId or "?" }
 			for _, p in self.standing do
 				if
