@@ -11,7 +11,10 @@
 --     (attribute Kind) -> prop_stall / prop_class_stall / prop_altar / prop_swap;
 --     totem POIs -> prop_totem; objective POIs (caravan, beacon, rescue_cage,
 --     miniboss_camp) -> obj_<id>; fitted to the part model's bounds, facing the
---     arena centre.
+--     arena centre; iteration 9: the Cheese Vault (cheese_vault -> obj_cheese_vault,
+--     scale 1 in the bunker's own facing) and the Rind Gate (RindGate ->
+--     obj_portal, obj_extract_gate during the Extraction window; the Neon pool,
+--     seams, tips, column and emitters stay).
 -- A dressed object hides its non-Neon parts locally (LocalTransparencyModifier),
 -- so Neon state accents (lit beacons, totem crests), lights, prompts and labels
 -- stay; collisions are the server's and never change. At most MAX meshes at a
@@ -56,8 +59,20 @@ MeshDress.KINDS =
 	{ stall = "prop_stall", class = "prop_class_stall", altar = "prop_altar", swap = "prop_swap" } :: {
 		[string]: string,
 	}
-MeshDress.OBJECTIVES =
-	{ caravan = true, beacon = true, rescue_cage = true, miniboss_camp = true } :: { [string]: boolean }
+MeshDress.OBJECTIVES = {
+	caravan = true,
+	beacon = true,
+	rescue_cage = true,
+	miniboss_camp = true,
+	cheese_vault = true, -- iteration 9: the Cheese Vault heist
+} :: { [string]: boolean }
+-- iteration 9: meshes placed at scale 1 in the part model's own facing (the
+-- yaw of its biggest part: the vault bunker) instead of fitted to its bounds
+MeshDress.ORIENTED = { obj_cheese_vault = true } :: { [string]: boolean }
+-- iteration 9: the Rind Gate (ArenaBuilder.PORTAL_NAME): obj_portal, and
+-- obj_extract_gate while the run is in its Extraction window
+MeshDress.PORTAL = "RindGate"
+MeshDress.PORTAL_RADIUS = 6
 
 local MeshModels: any = nil
 do
@@ -73,8 +88,9 @@ type Target = {
 	mesh: string,
 	x: number,
 	z: number,
-	fit: string, -- "radius" | "bbox"
+	fit: string, -- "radius" | "bbox" | "unit" (iteration 9: scale 1, own facing)
 	r: number,
+	portal: boolean?, -- iteration 9: the Rind Gate (mesh follows the run phase)
 }
 type Dressed = { prop: any, hidden: { BasePart }, mesh: string, canopy: boolean }
 
@@ -92,6 +108,25 @@ local stats = { dressed = 0, built = 0, reused = 0, missing = 0 }
 MeshDress.stats = stats
 local PARK = CFrame.new(0, -5000, 0)
 local TREES = { tree = true, pine = true, palm = true, jungle_tree = true, dead_tree = true, mushroom = true }
+
+local StateMod: any = nil
+-- iteration 9: obj_extract_gate during the Extraction window, else obj_portal.
+function MeshDress.portalMesh(): string
+	if StateMod == nil then
+		local ok, st = pcall(function()
+			local controllers = script.Parent.Parent and script.Parent.Parent:FindFirstChild("Controllers")
+			local inst = controllers and controllers:FindFirstChild("State")
+			return if inst and inst:IsA("ModuleScript") then require(inst) :: any else nil
+		end)
+		StateMod = if ok and type(st) == "table" then st else false
+	end
+	local phase = nil
+	if StateMod and type(StateMod.phase) == "function" then
+		local ok, ph = pcall(StateMod.phase)
+		phase = if ok then ph else nil
+	end
+	return if phase == "Extraction" then "obj_extract_gate" else "obj_portal"
+end
 
 function MeshDress.init(lowSpec: boolean)
 	enabled = not lowSpec
@@ -124,6 +159,9 @@ end
 
 local function add(m: Instance, obstacle: boolean)
 	local mesh, fit = MeshDress.meshFor(m, obstacle)
+	if mesh and MeshDress.ORIENTED[mesh] then
+		fit = "unit"
+	end
 	if not mesh or not fit then
 		return
 	end
@@ -147,6 +185,21 @@ end
 local function scan(arena: Instance)
 	table.clear(targets)
 	table.clear(failed)
+	local gate = arena:FindFirstChild(MeshDress.PORTAL)
+	if gate and gate:IsA("Model") then
+		local x, z = tonumber(gate:GetAttribute("X")), tonumber(gate:GetAttribute("Z"))
+		if x and z then
+			table.insert(targets, {
+				model = gate,
+				mesh = MeshDress.portalMesh(),
+				x = x,
+				z = z,
+				fit = "radius",
+				r = MeshDress.PORTAL_RADIUS,
+				portal = true,
+			})
+		end
+	end
 	for _, f in arena:GetChildren() do
 		local obstacle = f.Name == "Obstacles"
 		if f:IsA("Folder") or f:IsA("Model") then
@@ -225,7 +278,20 @@ local function dress(t: Target): boolean
 	end
 	local info = MeshModels.info(t.mesh)
 	local scale: number
-	if t.fit == "radius" then
+	local ownYaw: number? = nil
+	if t.fit == "unit" then
+		scale = 1
+		local big: BasePart? = nil
+		for _, p in hidden do
+			if not big or p.Size.X * p.Size.Y * p.Size.Z > big.Size.X * big.Size.Y * big.Size.Z then
+				big = p
+			end
+		end
+		if big then
+			local lv = big.CFrame.LookVector
+			ownYaw = math.atan2(-lv.X, -lv.Z)
+		end
+	elseif t.fit == "radius" then
 		scale = t.r / math.max(0.1, info.radius)
 	else
 		local size = hi - lo
@@ -250,8 +316,10 @@ local function dress(t: Target): boolean
 		stats.built += 1
 	end
 	-- landmarks turn by a stable per-position yaw; props face the arena centre
-	local yaw = if t.fit == "radius"
-		then ((t.x * 12.9898 + t.z * 78.233) % (2 * math.pi))
+	local yaw = if ownYaw
+		then ownYaw
+		elseif t.portal then math.atan2(t.x, t.z)
+		elseif t.fit == "radius" then ((t.x * 12.9898 + t.z * 78.233) % (2 * math.pi))
 		else math.atan2(t.x, t.z)
 	local base = CFrame.new(t.x, lo.Y, t.z) * CFrame.Angles(0, yaw, 0)
 	for i, p in prop.parts do
@@ -323,6 +391,18 @@ function MeshDress.step(dt: number, focus: Vector3)
 	if not MeshModels.allowed() then
 		MeshDress.clear()
 		return
+	end
+	-- iteration 9: the Rind Gate swaps portal <-> extraction gate with the phase
+	local want = nil
+	for _, t in targets do
+		if t.portal then
+			want = want or MeshDress.portalMesh()
+			if t.mesh ~= want then
+				release(t.model)
+				t.mesh = want
+				failed[t.model] = nil
+			end
+		end
 	end
 	local view = MeshDress.VIEW
 	local keepR = view + MeshDress.SLACK
