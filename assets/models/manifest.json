@@ -1386,6 +1386,12 @@
     "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_11"
   },
   {
+    "name": "icon_cos_atlas_12",
+    "path": "../icons/icon_cos_atlas_12.png",
+    "type": "Image",
+    "description": "Trunkfall cosmetic thumbnails: icon_cos_atlas_12"
+  },
+  {
     "name": "ui_class_ele_phantom",
     "path": "../ui/ui_class_ele_phantom.png",
     "type": "Image",
