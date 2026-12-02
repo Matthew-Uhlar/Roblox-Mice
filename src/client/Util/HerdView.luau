@@ -54,7 +54,12 @@ end
 
 -- The HUD chip for the local hero's formation: (text or nil = hidden, tooltip lines).
 -- `defs` = Config/Formation (optional: unknown links show their id).
-function HerdView.formationChip(links: { any }?, mates: number?, broken: boolean?, defs: any?): (string?, { string })
+function HerdView.formationChip(
+	links: { any }?,
+	mates: number?,
+	broken: boolean?,
+	defs: any?
+): (string?, { string })
 	local lines: { string } = {}
 	if broken == true and (mates or 0) > 0 then
 		return "🐘 Herd broken (PvP)", { "Herd Formation bonuses pause while you fight rival heroes." }
@@ -71,7 +76,10 @@ function HerdView.formationChip(links: { any }?, mates: number?, broken: boolean
 			table.insert(lines, tostring(def.name) .. ": " .. tostring(def.description))
 		end
 	end
-	table.insert(lines, string.format("%d squadmate%s in formation", mates or 0, if mates == 1 then "" else "s"))
+	table.insert(
+		lines,
+		string.format("%d squadmate%s in formation", mates or 0, if mates == 1 then "" else "s")
+	)
 	return "🐘 Herd: " .. table.concat(names, " · "), lines
 end
 
@@ -87,7 +95,14 @@ end
 -- Heist progress shown between the server's 10% poiProgress steps: grows at
 -- 1/dur per second from the last report `p` (at clock `at`), never past the next
 -- step, frozen while contested.
-function HerdView.heistProgress(p: number, at: number, now: number, dur: number, contested: boolean, step: number?): number
+function HerdView.heistProgress(
+	p: number,
+	at: number,
+	now: number,
+	dur: number,
+	contested: boolean,
+	step: number?
+): number
 	p = math.clamp(p, 0, 1)
 	if contested or dur <= 0 then
 		return p
@@ -97,7 +112,14 @@ function HerdView.heistProgress(p: number, at: number, now: number, dur: number,
 end
 
 -- The heist bar line: (text, tone) where tone is "own" | "contested" | "rival".
-function HerdView.heistLine(own: boolean, inRing: boolean, contested: boolean, p: number, dur: number, squadName: string): (string, string)
+function HerdView.heistLine(
+	own: boolean,
+	inRing: boolean,
+	contested: boolean,
+	p: number,
+	dur: number,
+	squadName: string
+): (string, string)
 	if not own then
 		return string.format("⚠ %s squad is robbing the Cheese Vault! Stop them!", squadName), "rival"
 	end

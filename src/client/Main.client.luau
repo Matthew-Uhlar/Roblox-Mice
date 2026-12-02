@@ -98,6 +98,12 @@ local MODULES: { { name: string, path: () -> Instance? } } = {
 		end,
 	},
 	{
+		name = "HerdHudUI", -- iteration 9 (team Client): Cheese Vault heist bar + Herd Formation chip
+		path = function()
+			return UI:FindFirstChild("HerdHudUI")
+		end,
+	},
+	{
 		name = "RunShopUI",
 		path = function()
 			return UI:FindFirstChild("RunShopUI")

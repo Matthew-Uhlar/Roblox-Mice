@@ -507,7 +507,9 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 							z = tonumber(ev.z) or 0,
 							done = ev.state == "done",
 							active = ev.active == true,
-							heist = if ev.startedAt ~= nil and ev.state == "active" then tonumber(ev.squad) else nil,
+							heist = if ev.startedAt ~= nil and ev.state == "active"
+								then tonumber(ev.squad)
+								else nil,
 						}
 					end
 				elseif t == "vault" then -- (iteration 9, team Client) Cheese Vault heist marker

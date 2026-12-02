@@ -851,4 +851,23 @@ function UiSizes.tabWidth(label: string, rendered: ((number) -> number)?): numbe
 	return math.max(M.tabMinW, math.ceil(UiSizes.textWidth(label, size) + 2 * M.tabPad))
 end
 
+-- (iteration 9, team Client) UI/HerdHudUI: the Cheese Vault heist bar (top-centre
+-- bar slot 1 on PC, under the header on phones) and the Herd Formation chip under
+-- it. Text never below 13 px.
+function UiSizes.herd(dense: boolean, _touch: number)
+	if dense then
+		return {
+			barW = 400,
+			barH = 34,
+			barText = 15,
+			fillH = 6,
+			chipW = 300,
+			chipH = 26,
+			chipText = 14,
+			gap = 6,
+		}
+	end
+	return { barW = 460, barH = 44, barText = 19, fillH = 8, chipW = 360, chipH = 34, chipText = 18, gap = 8 }
+end
+
 return UiSizes

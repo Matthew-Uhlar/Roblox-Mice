@@ -192,6 +192,10 @@ local ABILITY_COLORS: { [string]: Color3 } = {
 	tether_revive = Color3.fromRGB(120, 255, 170),
 	anchor = Color3.fromRGB(200, 160, 110),
 	anchor_end = Color3.fromRGB(200, 160, 110),
+	-- iteration 9 (team Client): Ele-Phantom's cloak (Controllers/SquadFx)
+	cloak = Color3.fromRGB(150, 120, 230),
+	cloak_end = Color3.fromRGB(150, 120, 230),
+	cloak_refused = Color3.fromRGB(235, 90, 70),
 }
 
 ----------------------------------------------------------------------
@@ -1881,6 +1885,11 @@ local function classAbilityFx(kind: string, x: number, z: number, r: number, col
 		V4.advFx(kind, x, z, r, _ev)
 	elseif V4.CLS7[kind] then -- iteration 7: lance / tether / anchor
 		V4.cls7Fx(kind, x, z, r, _ev)
+	elseif kind == "cloak" or kind == "cloak_end" or kind == "cloak_refused" then
+		local sq = V4.squad() -- iteration 9: Ele-Phantom (Controllers/SquadFx, at the caster)
+		if sq then
+			sq.ability(kind, _ev)
+		end
 	elseif kind == "repair" then -- Tinkerphant's Repair Pulse: a green wrench wave
 		local green = Color3.fromRGB(110, 235, 120)
 		expandingDisc(x, z, math.max(4, r), green, 0.6, 0.25)
@@ -2616,6 +2625,31 @@ V4.epicAura = function(id: number?, x: number, z: number)
 	})
 end
 
+-- ===== (iteration 9, team Client) Ele-Phantom cloak + Herd Formation =====
+-- Controllers/SquadFx (lazy; false = missing). Cloak kinds carry no x/z: the
+-- ability handler draws them at the caster (V4.CLOAK skips the generic disc).
+V4.CLOAK = { cloak = true, cloak_end = true, cloak_refused = true }
+V4.squadMod = nil
+V4.squad = function(): any
+	if V4.squadMod == nil then
+		local inst = script.Parent:FindFirstChild("SquadFx")
+		local ok, mod = pcall(require, inst :: any)
+		V4.squadMod = if inst and ok and type(mod) == "table" then mod else false
+		if V4.squadMod then
+			V4.squadMod.setup({
+				particles = Particles,
+				text = showNumber,
+				disc = expandingDisc,
+				rootOf = characterRoot,
+				gy = V4.gy,
+				low = LOW,
+			})
+		end
+	end
+	return V4.squadMod or nil
+end
+-- ===== end iteration 9 =====
+
 -- t = "steady" {id, on}: a short glint on the hero when Steady Trunk turns on.
 V4.steady = function(ev: any)
 	if ev.on ~= true then
@@ -3176,7 +3210,8 @@ end
 -- fill (attributes "Downed" / "Protected" set by CombatService / BotService).
 local function setHighlight(m: Instance, squad: number?, mine: number?)
 	local h = m:FindFirstChild(HL_NAME)
-	local enemy = squad ~= nil and mine ~= nil and squad ~= mine
+	-- iteration 9: a cloaked rival gets no outline (Controllers/SquadFx draws its shimmer)
+	local enemy = squad ~= nil and mine ~= nil and squad ~= mine and m:GetAttribute("Cloaked") ~= true
 	if not enemy then
 		if h and h:IsA("Highlight") then
 			h.Enabled = false
@@ -3969,6 +4004,12 @@ local handlers: { [string]: (any) -> () } = {
 	steady = function(ev) -- iteration 7: Ele Vation's Steady Trunk on / off
 		V4.steady(ev)
 	end,
+	formation = function(ev) -- iteration 9: Herd Formation ring (Controllers/SquadFx)
+		local sq = V4.squad()
+		if sq then
+			sq.formation(ev)
+		end
+	end,
 	down = onDown,
 	revive = function(ev)
 		local userId = tonumber(ev.id)
@@ -4002,7 +4043,8 @@ local handlers: { [string]: (any) -> () } = {
 			r = math.min(r, 4) -- the build's footprint, not its range / length
 		end
 		-- iteration 7: lance / tether / anchor draw their own shapes (r is a range there)
-		if not V4.CLS7[kind] then
+		-- iteration 9: cloak kinds have no x/z (SquadFx draws them at the caster)
+		if not V4.CLS7[kind] and not V4.CLOAK[kind] then
 			expandingDisc(x, z, r, color, 0.4, 0.3)
 		end
 		if kind == "burst" or kind == "field" then
@@ -4260,6 +4302,13 @@ local function render(dt: number)
 	updatePortal(dt)
 	updateFade(dt)
 	updateHighlights(dt)
+	if V4.squad() then -- iteration 9: cloak scan + shimmer, formation rings
+		local okSq, errSq = pcall(V4.squadMod.step, dt)
+		if not okSq and not V4.squadWarned then
+			V4.squadWarned = true
+			warn("[Trunkfall] SquadFx.step failed: " .. tostring(errSq))
+		end
+	end
 	updateSprint(dt)
 	-- v4: hero positions for damage-number ownership (4 Hz), storm wall, juice
 	if now >= V4.scanAt then
