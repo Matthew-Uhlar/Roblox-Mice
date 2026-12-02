@@ -1246,12 +1246,45 @@ function World._updateFormation(self: World, now: number)
 			q.formKey = key
 			q.formLinks = if #links > 0 then links else nil
 			q.formBroken = broken
-			self:emit({ t = "formation", id = q.id, links = links, mates = mates, broken = broken })
+			self:emit({
+				t = "formation",
+				id = q.id,
+				squad = q.squad,
+				links = links,
+				mates = mates,
+				broken = broken,
+			}) -- (iteration 9 QC) squad: FxFilter.SQUAD_ONLY
 			if statsChanged then
 				q.formMods = Formation.delta(links)
 				self:_applyGear(q)
 			end
 		end
+	end
+end
+
+-- (iteration 9 QC) Hero-vs-hero damage breaks a formation at once (not at the next
+-- TICK): links / formMods dropped, gear + stats reapplied like the tick, formBroken set;
+-- formPvpAt keeps it broken for Formation.PVP_LOCK s.
+function World._breakFormation(self: World, q: any, now: number)
+	q.formPvpAt = now
+	if q.formBroken == true and q.formMods == nil then
+		return
+	end
+	local hadMods = q.formMods ~= nil
+	q.formKey = ""
+	q.formLinks = nil
+	q.formBroken = true
+	q.formMods = nil
+	self:emit({
+		t = "formation",
+		id = q.id,
+		squad = q.squad,
+		links = EMPTY_LINKS,
+		mates = q.formMates or 0,
+		broken = true,
+	})
+	if hadMods then
+		self:_applyGear(q)
 	end
 end
 
@@ -1906,7 +1939,9 @@ function World.damageHeroFrom(self: World, h: any, base: number, by: any, source
 	end
 	foc[by.id] = now
 	-- (iteration 9, team Gameplay) Herd Formation: hero-vs-hero damage breaks both formations
-	h.formPvpAt, by.formPvpAt = now, now
+	-- (iteration 9 QC) break both at once (crossfire crit / drill speed must not apply in PvP)
+	self:_breakFormation(h, now)
+	self:_breakFormation(by, now)
 	local focusing = 0
 	for id, t in foc do
 		if now - t <= World.PVP_FOCUS_WINDOW then

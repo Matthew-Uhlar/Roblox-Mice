@@ -363,11 +363,12 @@ local function sendFx(fx: { any })
 	local hide = if type(world.cloakView) == "function" then world:cloakView() else nil
 	for _, player in tracked do
 		if player.Parent == Players then
-			local vx, vz = viewerPos(player)
-			local vsq = nil
-			if hide then
-				local info = world:getPlayer(player.UserId)
-				vsq = if info then info.squad else nil
+			-- (iteration 9 QC) one lookup per viewer: x, z and squad (squad also gates
+			-- FxFilter.SQUAD_ONLY Fx such as formation)
+			local info = world:getPlayer(player.UserId)
+			local vx, vz, vsq = nil, nil, nil
+			if info then
+				vx, vz, vsq = info.x, info.z, info.squad
 			end
 			local mine = FxFilter.forViewer(fx, vx, vz, nil, player.UserId, hide, vsq)
 			if #mine > 0 then

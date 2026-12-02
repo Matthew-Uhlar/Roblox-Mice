@@ -757,6 +757,8 @@ local function onPickupTaken(ev: any)
 	if not pk or pk.flying then
 		return
 	end
+	-- (iteration 9 QC) `by` is left out for a viewer who cannot see a cloaked taker:
+	-- the crumb just vanishes
 	local by = tonumber(ev.by)
 	if by == nil or characterRoot(by) == nil then
 		releasePickup(ev.id)
@@ -2690,17 +2692,20 @@ local function updateSprint(dt: number)
 		return
 	end
 	sprintAcc = 0
+	-- (iteration 9 QC) no sprint dust on hidden cloaked rivals (required here: the chunk
+	-- is at the 200-local limit; require is cached)
+	local SquadFx = require(script.Parent.SquadFx)
 	local live: { [Instance]: boolean } = {}
 	for _, plr in Players:GetPlayers() do
 		local c = plr.Character
-		if c and c:GetAttribute("Sprinting") == true then
+		if c and c:GetAttribute("Sprinting") == true and not SquadFx.hiddenRival(c) then
 			live[c] = true
 		end
 	end
 	local bots = workspace:FindFirstChild("Bots")
 	if bots then
 		for _, m in bots:GetChildren() do
-			if m:GetAttribute("Sprinting") == true then
+			if m:GetAttribute("Sprinting") == true and not SquadFx.hiddenRival(m) then
 				live[m] = true
 			end
 		end

@@ -74,8 +74,11 @@ FxFilter.ALWAYS = table.freeze({
 	"champ", -- v3 Mouse Champion spawn / enrage / dead (map marker, announcement)
 	"rally", -- v3 Captain Whiskers' rally circle
 	"storm", -- v4 The Melt: the circle (ring, timer, minimap)
-	"formation", -- (iteration 9, team Gameplay) Herd Formation links changed (id = the hero)
 })
+
+-- (iteration 9 QC) Fx sent only to the hero's own squad (fx.squad = that squad; a
+-- viewer with no known squad gets none): Herd Formation links changed (id = the hero).
+FxFilter.SQUAD_ONLY = table.freeze({ formation = true })
 
 -- Cosmetic Fx of a hero (fx.id = that hero). Mouse explosions (fuse "boom", no
 -- id) keep RADIUS.
@@ -146,26 +149,49 @@ end
 -- hero is. `hide` = World.cloakView() ({[id] = {x, z, squad}}); an Fx whose `id` or
 -- `target` is a cloaked hero of another squad farther than CLOAK_SHIMMER from the viewer
 -- is dropped, except the position-free cloak Fx (CLOAK_KEEP). Own squad: always sent.
+-- (iteration 9 QC) vx / vz nil = a viewer at an unknown position: infinitely far away.
 FxFilter.CLOAK_SHIMMER = 18 -- = Combat/Weapons.CLOAK_SHIMMER (FxFilter stays dependency-free)
 FxFilter.CLOAK_KEEP = table.freeze({ cloak = true, cloak_end = true, cloak_refused = true })
 
-function FxFilter.hiddenFx(fx: any, vx: number, vz: number, hide: { [any]: any }, viewerSquad: any): boolean
+local function hiddenKey(key: any, vx: number?, vz: number?, hide: { [any]: any }, viewerSquad: any): boolean
+	local h = if key ~= nil then hide[key] else nil
+	if not h or h.squad == viewerSquad then
+		return false
+	end
+	if vx == nil or vz == nil then
+		return true -- (iteration 9 QC) unknown viewer position = infinitely far
+	end
+	local r = FxFilter.CLOAK_SHIMMER
+	return (h.x - vx) ^ 2 + (h.z - vz) ^ 2 > r * r
+end
+FxFilter.hiddenKey = hiddenKey
+
+function FxFilter.hiddenFx(fx: any, vx: number?, vz: number?, hide: { [any]: any }, viewerSquad: any): boolean
 	if fx.t == "ability" and FxFilter.CLOAK_KEEP[fx.kind] then
 		return false
 	end
-	local r2 = FxFilter.CLOAK_SHIMMER * FxFilter.CLOAK_SHIMMER
-	for _, key in { fx.id, fx.target } do
-		local h = if key ~= nil then hide[key] else nil
-		if h and h.squad ~= viewerSquad and (h.x - vx) ^ 2 + (h.z - vz) ^ 2 > r2 then
-			return true
-		end
+	-- (iteration 9 QC) keys checked inline (no per-fx table)
+	return hiddenKey(fx.id, vx, vz, hide, viewerSquad) or hiddenKey(fx.target, vx, vz, hide, viewerSquad)
+end
+
+-- (iteration 9 QC) `pickupTaken` by = a hidden cloaked hero: a copy without `by` (the
+-- crumb still vanishes for the viewer, the taker is not revealed). Cached per fx.
+local anonCache: { [any]: any } = setmetatable({}, { __mode = "k" }) :: any
+local function anonPickup(fx: any): any
+	local c = anonCache[fx]
+	if not c then
+		c = table.clone(fx)
+		c.by = nil
+		anonCache[fx] = c
 	end
-	return false
+	return c
 end
 
 -- The part of `batch` worth sending to a viewer at (vx, vz). Returns the same
--- table when nothing was culled (no copy), or when the viewer position is unknown.
+-- table when nothing was culled (no copy). An unknown viewer position skips the
+-- distance culling only.
 -- (iteration 9) `hide` / `viewerSquad`: the cloak filter above (nil = off).
+-- (iteration 9 QC) SQUAD_ONLY Fx reach only fx.squad == viewerSquad.
 function FxFilter.forViewer(
 	batch: { any },
 	vx: number?,
@@ -175,18 +201,25 @@ function FxFilter.forViewer(
 	hide: { [any]: any }?,
 	viewerSquad: any?
 ): { any }
-	if not finite(vx) or not finite(vz) then
-		return batch
-	end
+	-- (iteration 9 QC) unknown position: no distance culling, but cloak / squad filters still apply
+	local known = finite(vx) and finite(vz)
+	local px: number? = if known then vx else nil
+	local pz: number? = if known then vz else nil
 	local r = radius or FxFilter.RADIUS
 	local out: { any }? = nil
 	for i, fx in batch do
-		local keep = FxFilter.relevant(fx, vx :: number, vz :: number, r, viewerId)
-			and not (hide and FxFilter.hiddenFx(fx, vx :: number, vz :: number, hide, viewerSquad))
-		if not keep and not out then
+		local sent = fx
+		local keep = (not known or FxFilter.relevant(fx, vx :: number, vz :: number, r, viewerId))
+			and not (FxFilter.SQUAD_ONLY[fx.t] and (viewerSquad == nil or fx.squad ~= viewerSquad))
+			and not (hide and FxFilter.hiddenFx(fx, px, pz, hide, viewerSquad))
+		if keep and hide and fx.t == "pickupTaken" and hiddenKey(fx.by, px, pz, hide, viewerSquad) then
+			sent = anonPickup(fx)
+		end
+		if (not keep or sent ~= fx) and not out then
 			out = table.move(batch, 1, i - 1, 1, {})
-		elseif keep and out then
-			table.insert(out, fx)
+		end
+		if keep and out then
+			table.insert(out, sent)
 		end
 	end
 	return out or batch

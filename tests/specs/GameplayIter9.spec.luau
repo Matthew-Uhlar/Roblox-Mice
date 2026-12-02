@@ -14,6 +14,7 @@ local Classes = require("../../src/shared/Config/Classes")
 local RunWallet = require("../../src/shared/Run/RunWallet")
 local RunShop = require("../../src/shared/Config/RunShop")
 local BotBrain = require("../../src/shared/Bots/BotBrain")
+local FxFilter = require("../../src/shared/Combat/FxFilter")
 local serde = (require :: any)("@lune/serde")
 
 local DT = 1 / 30
@@ -116,6 +117,7 @@ T.describe("Herd Formation (Config/Formation)", function()
 		T.near(st.pveDamageMult, (base.pveDamageMult or 1) + 0.08, 1e-6)
 		T.near(st.damageMult, base.damageMult, 1e-6, "PvE damage only")
 		T.eq(#of(of(fx, "t", "formation"), "id", 1), 1, "one fx when it forms")
+		T.eq(of(of(fx, "t", "formation"), "id", 1)[1].squad, 1, "(iteration 9 QC) carries the squad")
 		T.eq(#of(of(fx, "t", "formation"), "id", 4), 0, "a lone hero never changed")
 		T.deepEq(w:formation(4), { links = {}, mates = 0, broken = false })
 		local all = w:getPlayers()
@@ -153,6 +155,10 @@ T.describe("Herd Formation (Config/Formation)", function()
 		w.players[1].protectUntil = 0 -- past the drop-in protection
 		w.players[4].protectUntil = 0
 		T.truthy(w:damageHeroFrom(w.players[1], 5, w.players[4]) > 0)
+		-- (iteration 9 QC) broken at once, not at the next tick: no crossfire / drill in PvP
+		T.eq(w.players[1].formBroken, true)
+		T.eq(w.players[1].formMods, nil)
+		T.near(w.players[1].stats.attackSpeedMult, w.players[2].stats.attackSpeedMult / 1.06, 1e-6)
 		local fx = run(w, Formation.TICK)
 		local p1 = w:getPlayer(1)
 		T.eq(p1.formBroken, true)
@@ -254,6 +260,13 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		T.eq(paid[3], nil)
 		T.eq(#of(of(evs2, "type", "whey"), "kind", "vault"), 2)
 		T.truthy(#of(of(fx2, "t", "vault"), "phase", "surge") >= 3, "mice keep surging")
+		-- (iteration 9 QC) bounded: ceil(20 / 5) + 1 surges per attempt, finite live cap
+		T.eq(Pois.heistSurgeMax({ channel = 20 }), 5)
+		T.truthy(
+			#of(of(fx, "t", "vault"), "phase", "surge") + #of(of(fx2, "t", "vault"), "phase", "surge") <= 5
+		)
+		T.truthy(Config.HEIST_SURGE_LIVE_CAP < math.huge)
+		T.eq(w.cap, 0, "the wave cap is restored")
 		T.eq(poiOf(w, id).state, "done")
 		T.eq(w.players[1].carrying, nil, "cleared at the end")
 		for _, f in fx2 do
@@ -275,6 +288,9 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		run(w, 3)
 		T.eq(poiOf(w, id).contested, true)
 		T.near(poiOf(w, id).progress, p0, 0.02, "held while contested")
+		-- (iteration 9 QC) no surges while progress is held
+		local fxC = run(w, Config.HEIST_SURGE_EVERY * 2)
+		T.eq(#of(of(fxC, "t", "vault"), "phase", "surge"), 0, "no surge while contested")
 		-- the owner leaves: fail after HEIST_GRACE
 		w:setPlayerPosition(1, 120, 0)
 		w:setPlayerPosition(2, 120, 40)
@@ -288,9 +304,13 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		w:setPlayerPosition(2, 0, 0)
 		run(w, 1)
 		T.eq(poiOf(w, id).state, "idle")
-		run(w, Config.HEIST_RETRY + Config.HEIST_ARM)
+		local fxR = run(w, Config.HEIST_RETRY + Config.HEIST_ARM)
 		T.eq(poiOf(w, id).state, "active")
 		T.eq(poiOf(w, id).squad, 2)
+		-- (iteration 9 QC) a retry waits one interval before its first surge
+		T.eq(#of(of(fxR, "t", "vault"), "phase", "surge"), 0, "retry: no surge at once")
+		local fxR2 = run(w, Config.HEIST_SURGE_EVERY)
+		T.eq(#of(of(fxR2, "t", "vault"), "phase", "surge"), 1, "then one after an interval")
 	end)
 
 	T.it("stall vouchers: about HEIST_VOUCHER_CHANCE of heists; a voucher pays a stall buff", function()
@@ -348,6 +368,46 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		local b2 = BotBrain.new(7, "elephante", Rng.new(1))
 		local i2 = b2:think(view(2, 90), 0.1)
 		T.truthy(i2.moveX > 0.5, "crashes a rival heist")
+	end)
+end)
+
+-- (iteration 9 QC) FxFilter: formation to its own squad, a cloaked taker's pickupTaken
+-- anonymised, and the cloak filter for a viewer at an unknown position.
+T.describe("FxFilter cloak / squad (iteration 9 QC)", function()
+	T.it("formation Fx reach only the hero's own squad", function()
+		T.eq(table.find(FxFilter.ALWAYS, "formation"), nil)
+		local batch = { { t = "formation", id = 1, squad = 1, links = {}, mates = 0, broken = true } }
+		T.eq(#FxFilter.forViewer(batch, 0, 0, nil, 2, nil, 1), 1, "own squad")
+		T.eq(#FxFilter.forViewer(batch, 0, 0, nil, 9, nil, 2), 0, "rival squad")
+		T.eq(#FxFilter.forViewer(batch, 0, 0, nil, 9, nil, nil), 0, "no known squad")
+		T.eq(#FxFilter.forViewer(batch, nil, nil, nil, 2, nil, 1), 1, "own squad, unknown position")
+	end)
+
+	T.it("pickupTaken by a hidden cloaked hero is sent without `by`", function()
+		local hide = { [7] = { x = 0, z = 0, squad = 2 } }
+		local fx = { t = "pickupTaken", id = 99, by = 7 }
+		local batch = { fx }
+		local far = FxFilter.forViewer(batch, 100, 0, nil, 1, hide, 1)
+		T.eq(#far, 1, "not dropped")
+		T.eq(far[1].id, 99)
+		T.eq(far[1].by, nil, "the taker is not revealed")
+		T.eq(fx.by, 7, "the shared batch is untouched")
+		T.eq(FxFilter.forViewer(batch, 5, 0, nil, 1, hide, 1)[1].by, 7, "within the shimmer")
+		T.eq(FxFilter.forViewer(batch, 100, 0, nil, 8, hide, 2)[1].by, 7, "own squad")
+		T.eq(FxFilter.forViewer(batch, nil, nil, nil, 1, hide, 1)[1].by, nil, "unknown position")
+	end)
+
+	T.it("an unknown viewer position still hides cloaked heroes (infinitely far)", function()
+		local hide = { [7] = { x = 0, z = 0, squad = 2 } }
+		local batch = {
+			{ t = "hurt", id = 7, x = 0, z = 0 },
+			{ t = "hit", id = 3, x = 900, z = 0 },
+		}
+		local out = FxFilter.forViewer(batch, nil, nil, nil, 1, hide, 1)
+		T.eq(#out, 1, "the cloaked hero's Fx dropped")
+		T.eq(out[1].id, 3, "no distance culling without a position")
+		T.eq(#FxFilter.forViewer(batch, nil, nil, nil, 8, hide, 2), 2, "own squad sees both")
+		T.eq(FxFilter.forViewer(batch, nil, nil, nil, 1, nil, 1), batch, "no cloak: same table")
 	end)
 end)
 

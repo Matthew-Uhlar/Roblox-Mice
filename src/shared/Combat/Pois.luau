@@ -467,7 +467,9 @@ function Pois.newEntity(id: number, spec: any, rng: Rng): any
 		woke = false, -- rescue: guards woken
 		-- iteration 9 heist (mode "heist")
 		heldAt = 0, -- last time an owner-squad hero stood inside
-		surgeAt = 0, -- next mouse surge
+		surgeIn = 0, -- (iteration 9 QC) s of advancing progress until the next mouse surge
+		surges = 0, -- (iteration 9 QC) surges this attempt (<= heistSurgeMax)
+		heistTries = 0, -- (iteration 9 QC) heist attempts started (a retry delays its first surge)
 		retryAt = 0, -- a failed heist can restart from this time
 		startedAt = nil :: number?,
 		alerted = nil :: { number }?, -- squads pinged when it started
@@ -862,11 +864,18 @@ local function heistCarry(w: any, e: any, robbers: { any })
 end
 Pois._heistCarry = heistCarry
 
+-- (iteration 9 QC) max surges per heist attempt: ceil(channel / SURGE_EVERY) + 1 (20 s -> 5)
+function Pois.heistSurgeMax(e: any): number
+	return math.ceil(math.max(0.05, e.channel or 0) / Config.HEIST_SURGE_EVERY) + 1
+end
+
 local function heistSurge(w: any, e: any)
 	local n = Config.HEIST_SURGE_BASE + math.max(1, w.stage or 1)
 	local elites = if (w.stage or 1) >= 3 then 1 else 0
 	local cap = w.cap
-	w.cap = math.huge -- the surge is the vault's own, never refused by the wave cap
+	-- the surge is the vault's own, not refused by the wave cap, but (iteration 9 QC) a
+	-- finite live-mouse cap: HEIST_SURGE_LIVE_CAP (= World.DEFAULT_CAP)
+	w.cap = math.max(cap or 0, Config.HEIST_SURGE_LIVE_CAP)
 	local spawned = 0
 	local a0 = if e.hrng then e.hrng:range(0, math.pi * 2) else 0
 	local ring = Config.HEIST_SURGE_RING
@@ -889,7 +898,10 @@ local function heistStart(w: any, e: any, sq: number, by: any, now: number)
 	e.step = 0
 	e.startedAt = now
 	e.heldAt = now
-	e.surgeAt = now
+	-- (iteration 9 QC) the first attempt surges at once, a retry one interval later
+	e.heistTries = (e.heistTries or 0) + 1
+	e.surgeIn = if e.heistTries > 1 then Config.HEIST_SURGE_EVERY else 0
+	e.surges = 0
 	table.clear(e.usedBy)
 	markUser(e, by.id)
 	-- rival squads with a standing hero within HEIST_ALERT_RADIUS get the ping
@@ -991,10 +1003,14 @@ local function updateHeist(w: any, e: any, dt: number, now: number)
 	setContested(w, e, rivals > 0)
 	if #owners > 0 and rivals == 0 then
 		e.progress = math.min(1, e.progress + dt / math.max(0.05, e.channel))
-	end
-	if now >= e.surgeAt then
-		e.surgeAt = now + Config.HEIST_SURGE_EVERY
-		heistSurge(w, e)
+		-- (iteration 9 QC) surges only while progress advances (not contested / stalled),
+		-- at most ceil(channel / SURGE_EVERY) + 1 per attempt
+		e.surgeIn = (e.surgeIn or 0) - dt
+		if e.surgeIn <= 0 and (e.surges or 0) < Pois.heistSurgeMax(e) then
+			e.surgeIn += Config.HEIST_SURGE_EVERY
+			e.surges = (e.surges or 0) + 1
+			heistSurge(w, e)
+		end
 	end
 	if e.progress >= 1 then
 		heistCarry(w, e, {})

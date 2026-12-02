@@ -28,7 +28,15 @@ Cloak.RIPPLE = 0.08 -- shimmer amplitude (transparency)
 Cloak.SPEED = 7 -- ripple speed
 
 type Saved = { ltm: number, material: Enum.Material }
-type Entry = { strength: number, parts: { [BasePart]: Saved }, order: { BasePart } }
+-- (iteration 9 QC) effects turned off while fully hidden: Enabled (Trail / ParticleEmitter /
+-- Beam / Light) or Transparency (Decal / Texture), restored on reveal / uncloak
+type FxSaved = { enabled: boolean?, transparency: number? }
+type Entry = {
+	strength: number,
+	parts: { [BasePart]: Saved },
+	order: { BasePart },
+	fx: { [Instance]: FxSaved },
+}
 
 local cloaked: { [Instance]: Entry } = {}
 local t = 0
@@ -53,6 +61,34 @@ function Cloak.strengthFor(ownSquad: boolean, distance: number): number
 	return if distance <= Cloak.REVEAL then Cloak.RIVAL else 1
 end
 
+-- (iteration 9 QC) the effects a fully hidden rival must not show
+local function hideFx(e: Entry, d: Instance)
+	if e.fx[d] then
+		return
+	end
+	if d:IsA("Trail") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Light") then
+		local inst = d :: any
+		e.fx[d] = { enabled = inst.Enabled }
+		inst.Enabled = false
+	elseif d:IsA("Decal") then -- Decal and Texture
+		e.fx[d] = { transparency = d.Transparency }
+		d.Transparency = 1
+	end
+end
+
+local function restoreFx(e: Entry)
+	for d, sv in e.fx do
+		if d.Parent then
+			if sv.enabled ~= nil then
+				(d :: any).Enabled = sv.enabled
+			elseif sv.transparency ~= nil then
+				(d :: any).Transparency = sv.transparency
+			end
+		end
+	end
+	table.clear(e.fx)
+end
+
 local function restore(e: Entry)
 	for p, sv in e.parts do
 		if p.Parent then
@@ -60,6 +96,7 @@ local function restore(e: Entry)
 			p.Material = sv.material
 		end
 	end
+	restoreFx(e)
 end
 
 function Cloak.isCloaked(model: Instance?): boolean
@@ -76,12 +113,19 @@ function Cloak.apply(model: Instance, on: boolean, strength: number?)
 		return
 	end
 	if not e then
-		e = { strength = 0.85, parts = {}, order = {} }
+		e = { strength = 0.85, parts = {}, order = {}, fx = {} }
 		cloaked[model] = e
 	end
 	local entry = e :: Entry
 	entry.strength = math.clamp(tonumber(strength) or 0.85, 0, 1)
+	local hidden = entry.strength >= 1 -- (iteration 9 QC) effects off only while fully hidden
+	if not hidden then
+		restoreFx(entry)
+	end
 	for _, d in model:GetDescendants() do
+		if hidden then
+			hideFx(entry, d)
+		end
 		if
 			d:IsA("BasePart")
 			and not entry.parts[d]

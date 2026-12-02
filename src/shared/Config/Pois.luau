@@ -204,6 +204,7 @@ Pois.HEIST_ALERT_RADIUS = 150
 Pois.HEIST_SURGE_EVERY = 5
 Pois.HEIST_SURGE_BASE = 3 -- mice per surge: BASE + stage (+ 1 elite from stage 3)
 Pois.HEIST_SURGE_RING = table.freeze({ 12, 18 }) -- studs from the vault centre
+Pois.HEIST_SURGE_LIVE_CAP = 300 -- (iteration 9 QC) live-mouse cap during a surge (= World.DEFAULT_CAP)
 Pois.HEIST_RINDS = 900 -- per squad member, x the rinds stage scale (RunShop.STAGE_SCALE)
 Pois.HEIST_WHEY = 60 -- per squad member
 Pois.HEIST_VOUCHER_CHANCE = 0.35
