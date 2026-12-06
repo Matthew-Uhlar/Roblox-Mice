@@ -187,6 +187,10 @@ BotBrain.POI_SEEK = 70 -- walk to a POI this close (v3 big maps: was 45)...
 BotBrain.POI_LEASH = 60 -- ...that is also this close to the nearest human (was 40)
 BotBrain.POI_MIN_HP = 0.45 -- below this a bot does not go POI hunting
 BotBrain.HEIST_ANSWER = 130 -- (iteration 9) a bot-only squad answers a rival heist this far away
+-- (iteration 10, team Gameplay) a heist the squad's human started: its bots drop champion
+-- hunts, loot and pings and hold the ring (from this far away), even mid-fight
+BotBrain.HEIST_JOIN = 140
+BotBrain.HEIST_JOIN_WEIGHT = 3
 BotBrain.POI_DANGER = 6 -- this many mice near a POI = not safe
 BotBrain.POI_DANGER_RADIUS = 10
 BotBrain.POI_COMMIT = 0.5 -- a channel past this is finished even if it got busy
@@ -1185,6 +1189,38 @@ function BotBrain._poiTarget(
 	return best or bestCamp
 end
 
+-- (iteration 10, team Gameplay) the nearest live heist of our own squad (BotBrain.HEIST_JOIN).
+function BotBrain._squadHeist(_self: Brain, view: View): PoiView?
+	local pois = view.pois
+	local mySquad = view.self.squad
+	if not pois or mySquad == nil then
+		return nil
+	end
+	local me = view.self
+	local best: PoiView? = nil
+	local bestD = BotBrain.HEIST_JOIN
+	for _, p in pois do
+		local pp = p :: any
+		if
+			p.active
+			and p.state == "active"
+			and pp.squad == mySquad
+			and finite(p.x)
+			and finite(p.z)
+			and BotBrain.inZone(view, p.x, p.z)
+		then
+			local def = PoiDefs.get(p.kind)
+			if (p.mode or (def and def.mode)) == "heist" then
+				local d = len(p.x - me.x, p.z - me.z)
+				if d <= bestD then
+					best, bestD = p, d
+				end
+			end
+		end
+	end
+	return best
+end
+
 -- (iteration 7, team Classes) think = the core brain + per-class stance rules.
 function BotBrain.think(self: Brain, view: View, dt: number): Intent
 	local intent = self:_thinkCore(view, dt)
@@ -1429,10 +1465,17 @@ function BotBrain._thinkCore(self: Brain, view: View, dt: number): Intent
 		end
 	end
 
+	-- (iteration 10, team Gameplay) our human's heist comes before everything but revives
+	local joinHeist: PoiView? = nil
+	if squadMode and anchor and not anchor.isBot and not reviving and not fleeing then
+		joinHeist = self:_squadHeist(view)
+	end
+
 	-- v3 Mouse Champions: a healthy leader hunts the nearest one (before POIs).
 	local hunting = nil
 	if
 		squadMode
+		and not joinHeist
 		and isLeader
 		and not reviving
 		and not fleeing
@@ -1457,7 +1500,17 @@ function BotBrain._thinkCore(self: Brain, view: View, dt: number): Intent
 	-- Points of interest: walk to a safe one and stand in it.
 	local poi: PoiView? = nil
 	local inPoi = false
-	if not reviving and not fleeing and not foe and not hunting and not followPing then
+	if joinHeist then
+		-- (iteration 10, team Gameplay) hold the squad's heist, fighting from inside the ring
+		poi = joinHeist
+		local d = len(joinHeist.x - sx, joinHeist.z - sz)
+		inPoi = d <= joinHeist.r * 0.8
+		if d > joinHeist.r * 0.4 and d > 1e-3 then
+			local w = if inPoi then 0.8 else BotBrain.HEIST_JOIN_WEIGHT
+			fx += (joinHeist.x - sx) / d * w
+			fz += (joinHeist.z - sz) / d * w
+		end
+	elseif not reviving and not fleeing and not foe and not hunting and not followPing then
 		poi = self:_poiTarget(view, hpFrac, enemies, allies, anchor, squadMode and isLeader)
 		if poi then
 			local d = len(poi.x - sx, poi.z - sz)
@@ -1537,7 +1590,14 @@ function BotBrain._thinkCore(self: Brain, view: View, dt: number): Intent
 
 	-- Gear and loot bags (v2): walk over better ground gear, stand on bags.
 	local loot = nil
-	if not reviving and not fleeing and not foe and dmin > 6 and hpFrac >= BotBrain.LOW_HP then
+	if
+		not reviving
+		and not fleeing
+		and not foe
+		and not joinHeist
+		and dmin > 6
+		and hpFrac >= BotBrain.LOW_HP
+	then
 		loot = self:_lootTarget(view)
 		if loot then
 			local d = len(loot.x - sx, loot.z - sz)

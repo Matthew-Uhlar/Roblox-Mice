@@ -2223,6 +2223,8 @@ function World.spawnBoss(self: World, bossId: string, x: number, z: number, opts
 		final = final, -- v4: a third phase at Bosses.PHASE3_FRAC
 		lockedUntil = 0,
 		telegraphUntil = now + World.BOSS_INTRO,
+		statusResist = World.BOSS_STATUS_RESIST, -- (iteration 10, team Gameplay) half stacks
+		cleanseAt = now + World.BOSS_INTRO + World.BOSS_CLEANSE_FIRST, -- (iteration 10, team Gameplay)
 	}
 	self:_addEnemy(e)
 	self.boss = e
@@ -2321,6 +2323,7 @@ function World.spawnMinion(
 		gap = World.MINION_GAP * (boss.gapMult or 1),
 		lockedUntil = 0,
 		telegraphUntil = 0,
+		statusResist = World.BOSS_STATUS_RESIST, -- (iteration 10, team Gameplay) half stacks
 	}
 	self:_addEnemy(e)
 	self:emit({ t = "minion", id = e.id, of = boss.id, x = x, z = z })
@@ -3091,10 +3094,16 @@ function World._casterAI(self: World, e: any, now: number)
 	if e.isChampion and not e.target then
 		return -- a champion only attacks heroes near it (Combat/Champions)
 	end
+	if e.cleanseWardUntil then
+		self:_bossCleanseWard(e, now) -- (iteration 10, team Gameplay)
+	end
 	if now >= e.busyUntil + e.gap then
 		local list: { string } = e.patternList or {}
 		if #list == 0 then
 			return
+		end
+		if e.isBoss and not self.forcePattern and self:_bossCleanse(e, now) then
+			return -- (iteration 10, team Gameplay) the cleanse takes this pattern slot
 		end
 		local id: string
 		if self.forcePattern and e.isBoss then
@@ -6466,5 +6475,62 @@ function World._tickStatus(self: World, t: any, now: number): boolean
 	return not t.alive
 end
 -- (end iteration 10, team Classes)
+
+-- (iteration 10, team Gameplay) bosses vs status effects ---------------------------------------
+-- docs/iter/10/PLAN.md §B. Bosses and their minions take half stacks (statusResist =
+-- BOSS_STATUS_RESIST, World.applyStatus). A boss carrying at least BOSS_CLEANSE_STACKS
+-- (burn + chill) uses its next pattern slot for a telegraphed Cleanse instead (no more often
+-- than every BOSS_CLEANSE_CD s, never in its first BOSS_CLEANSE_FIRST s): it stands still for
+-- BOSS_CLEANSE_TELE s (Fx tele circle style "bossCleanse": a free damage window), then
+-- sheds every stack and ignores new ones for BOSS_CLEANSE_WARD s. The choice for a squad:
+-- stack burn / chill early, or save them for after the Cleanse.
+-- Fx: {t="tele", shape="circle", style="bossCleanse", x, z, r, delay, src}, then
+--     {t="bossCleanse", id, x, z, ward} when it resolves.
+World.BOSS_STATUS_RESIST = 0.5
+World.BOSS_CLEANSE_STACKS = 4
+World.BOSS_CLEANSE_TELE = 1.5
+World.BOSS_CLEANSE_CD = 14
+World.BOSS_CLEANSE_FIRST = 6
+World.BOSS_CLEANSE_WARD = 4
+
+-- Starts the Cleanse when due; true when it took the pattern slot.
+function World._bossCleanse(self: World, e: any, now: number): boolean
+	if now < (e.cleanseAt or 0) or e.cleanseWardUntil then
+		return false
+	end
+	local burn, chill = self:statusOf(e)
+	if burn + chill < World.BOSS_CLEANSE_STACKS - 1e-6 then
+		return false
+	end
+	local tele = World.BOSS_CLEANSE_TELE
+	e.cleanseAt = now + World.BOSS_CLEANSE_CD
+	e.lastPattern = "cleanse"
+	e.busyUntil = math.max(e.busyUntil, now + tele + 0.3)
+	self:telegraph(e, {
+		t = "tele",
+		shape = "circle",
+		x = e.x,
+		z = e.z,
+		r = e.r + 3,
+		delay = tele,
+		style = "bossCleanse",
+	})
+	self:schedule(now + tele, e, function(at: number)
+		self:clearStatus(e)
+		e.statusResist = 1
+		e.cleanseWardUntil = at + World.BOSS_CLEANSE_WARD
+		self:emit({ t = "bossCleanse", id = e.id, x = e.x, z = e.z, ward = World.BOSS_CLEANSE_WARD })
+	end)
+	return true
+end
+
+-- Ends the post-Cleanse ward (back to half stacks).
+function World._bossCleanseWard(_self: World, e: any, now: number)
+	if now >= e.cleanseWardUntil then
+		e.cleanseWardUntil = nil
+		e.statusResist = World.BOSS_STATUS_RESIST
+	end
+end
+-- (end iteration 10, team Gameplay)
 
 return World

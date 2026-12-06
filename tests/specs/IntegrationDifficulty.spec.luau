@@ -12,6 +12,13 @@ local Classes = require("../../src/shared/Config/Classes")
 local Difficulty = require("../../src/shared/Run/Difficulty")
 
 local SEEDS = 12
+-- (iteration 10, team Gameplay) the Medium row (the >= 70% hard guard) runs 36 seeds: the
+-- first 12 are the old ones, so the guard only grew. At 12 seeds one match is 8 points and
+-- a new class (it reseats the bots: BotRoster picks from Classes.ORDER) swung Medium by 2-3
+-- matches; 36 seeds cut that noise by sqrt(3). The threshold is unchanged.
+local MEDIUM_SEEDS = 36
+-- ordering noise band: 2 matches out of 12 (as before), whatever a row's seed count
+local BAND = 2 / 12
 local DOOM = Difficulty.DOOMWHEEL -- iteration 8: Doomwheel is tier 11; MAX (12) is Cosmic Curd
 local ROWS = { Difficulty.MEDIUM, Difficulty.SHARP, DOOM, Difficulty.MAX }
 
@@ -20,7 +27,8 @@ T.describe("Integration › difficulty ladder (iteration 2)", function()
 		local rate: { [number]: number } = {}
 		for _, tier in ROWS do
 			local clears = 0
-			for i = 1, SEEDS do
+			local n = if tier == Difficulty.MEDIUM then MEDIUM_SEEDS else SEEDS
+			for i = 1, n do
 				local class = Classes.ORDER[(i - 1) % #Classes.ORDER + 1]
 				local sim =
 					H.new({ seed = 7100 + i * 31, humans = { { classId = class } }, difficulty = tier })
@@ -30,14 +38,14 @@ T.describe("Integration › difficulty ladder (iteration 2)", function()
 					clears += 1
 				end
 			end
-			rate[tier] = clears / SEEDS
+			rate[tier] = clears / n
 			local def = Difficulty.get(tier)
 			print(
 				string.format(
 					"  [ladder] %-10s clears %d/%d (%.0f%%)",
 					def and def.name or "?",
 					clears,
-					SEEDS,
+					n,
 					100 * rate[tier]
 				)
 			)
@@ -53,7 +61,7 @@ T.describe("Integration › difficulty ladder (iteration 2)", function()
 		T.truthy(rate[DOOM] < 0.02 + 1e-9, "a fresh squad clears Doomwheel < 2%")
 		T.truthy(rate[Difficulty.MAX] < 0.02 + 1e-9, "a fresh squad clears Cosmic Curd < 2%")
 		-- ordering, with a noise band of 2 matches out of 12
-		local band = 2 / SEEDS + 1e-9
+		local band = BAND + 1e-9
 		T.truthy(rate[Difficulty.MEDIUM] + band >= rate[Difficulty.SHARP], "Medium >= Sharp (noise band)")
 		T.truthy(rate[Difficulty.SHARP] + band >= rate[DOOM], "Sharp >= Doomwheel (noise band)")
 	end)

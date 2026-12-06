@@ -1241,6 +1241,115 @@ ACC.phantom_crown = function(m, at, s, c, out)
 	end
 end
 
+-- (iteration 10, team Gameplay) Embertusk (Config/ClassSkins: Stoker, Cinderhide, Bellows
+-- Brute, Magma Lord)
+ACC.soot_goggles = function(m, at, s, c, out)
+	add(
+		out,
+		Build.block(m, V3(1.05, 0.14, 0.1) * s, at.face * CF(0, 0.15 * s, 0), rgb(60, 50, 45), M.Leather)
+	)
+	for _, side in { -1, 1 } do
+		add(
+			out,
+			Build.cyl(
+				m,
+				0.16 * s,
+				0.36 * s,
+				at.face * CF(side * 0.2 * s, 0.15 * s, -0.06 * s) * ANG(0, rad(90), 0),
+				c.accent,
+				M.Metal
+			)
+		)
+		add(
+			out,
+			Build.cyl(
+				m,
+				0.04 * s,
+				0.28 * s,
+				at.face * CF(side * 0.2 * s, 0.15 * s, -0.15 * s) * ANG(0, rad(90), 0),
+				rgb(40, 35, 35),
+				M.Glass,
+				{ transparency = 0.2 }
+			)
+		)
+	end
+end
+ACC.ember_mantle = function(m, at, s, c, out)
+	add(out, Build.ucyl(m, 0.3 * s, 1.25 * s, at.neck, c.body, M.Slate))
+	for _, side in { -1, 1 } do
+		add(
+			out,
+			Build.egg(
+				m,
+				V3(0.55, 0.3, 0.6) * s,
+				at.neck * CF(side * 0.55 * s, -0.05 * s, 0.05 * s),
+				c.body,
+				M.Slate
+			)
+		)
+		-- glowing cracks like cooling lava
+		add(
+			out,
+			Build.block(
+				m,
+				V3(0.06, 0.04, 0.45) * s,
+				at.neck * CF(side * 0.55 * s, 0.12 * s, 0.05 * s) * ANG(0, rad(25 * side), 0),
+				c.accent,
+				M.Neon,
+				{ shadow = false }
+			)
+		)
+	end
+end
+ACC.bellows_pack = function(m, at, s, c, out)
+	add(out, Build.block(m, V3(0.7, 0.8, 0.3) * s, at.back * CF(0, 0.1 * s, 0.2 * s), c.body, M.Leather))
+	for k = 0, 2 do
+		add(
+			out,
+			Build.block(
+				m,
+				V3(0.74, 0.05, 0.34) * s,
+				at.back * CF(0, (-0.15 + k * 0.25) * s, 0.2 * s),
+				c.accent,
+				M.Metal
+			)
+		)
+	end
+	add(
+		out,
+		Build.cyl(
+			m,
+			0.5 * s,
+			0.12 * s,
+			at.back * CF(0, 0.7 * s, 0.25 * s) * ANG(0, 0, rad(90)),
+			c.accent,
+			M.Metal
+		)
+	)
+	add(
+		out,
+		Build.ball(m, 0.16 * s, at.back * CF(0, 1.0 * s, 0.25 * s), c.trim, M.Neon, { transparency = 0.3 })
+	)
+end
+ACC.magma_crown = function(m, at, s, c, out)
+	ring(m, at.top * CF(0, 0.55 * s, 0), 0.5 * s, 6, V3(0.3, 0.22, 0.3) * s, rgb(45, 30, 28), M.Basalt, out)
+	for i = 0, 5 do
+		local a = (i + 0.5) / 6 * math.pi * 2
+		add(
+			out,
+			Build.ball(
+				m,
+				0.12 * s,
+				at.top * CF(math.cos(a) * 0.5 * s, 0.42 * s, math.sin(a) * 0.5 * s),
+				c.accent,
+				M.Neon,
+				{ transparency = 0.2 }
+			)
+		)
+	end
+end
+-- (end iteration 10, team Gameplay)
+
 function ClassGear.accessory(
 	parent: Instance,
 	at: Anchors,

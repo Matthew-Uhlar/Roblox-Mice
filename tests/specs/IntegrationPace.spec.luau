@@ -7,7 +7,10 @@ local H = require("../sim/Headless")
 local Classes = require("../../src/shared/Config/Classes")
 local Difficulty = require("../../src/shared/Run/Difficulty")
 
-local SEEDS = 12
+-- (iteration 10, team Gameplay) 24 seeds (the first 12 are the old ones): at 12 one
+-- discordant match is 8 points, and a new class reseating the bots swung Normal vs Fast by
+-- 33 points. The ±15 threshold is unchanged.
+local SEEDS = 24
 
 T.describe("Integration › pace (iteration 6)", function()
 	T.it("Fast Medium clears within ±15 points of Normal Medium", function()
