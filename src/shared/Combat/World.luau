@@ -6306,8 +6306,9 @@ World.CHILL_TIME = 2.5
 World.CHILL_SLOW = 0.12
 World.CHILL_PVP_MAX = 0.2
 -- (iteration 10 QC) every other slow skips bosses; chill slows them by at most this many
--- stacks (1 = 12%). Stacks above it still count toward the boss Cleanse.
-World.BOSS_CHILL_MAX = 1
+-- stacks (1.5 = 18%; 1 = 12% tipped the maxed-veteran Cosmic Curd guard one seed over its
+-- 45% band, IntegrationDifficulty). Stacks above it still count toward the boss Cleanse.
+World.BOSS_CHILL_MAX = 1.5
 World.STATUS_FX_CAP = 24
 World.STATUS_FX_REFRESH = 1 -- (iteration 10 QC) s between refresh `status` Fx per target and kind
 World.STATUS_KINDS = table.freeze({ burn = true, chill = true })
