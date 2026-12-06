@@ -1874,11 +1874,19 @@ end
 local function abilityAura(id: number, kind: string, dur: number, r: number, color: Color3)
 	local stopped = false
 	local heat = kind == "heatshield"
+	local myStop: (() -> ())? = nil
 	if heat then -- (iteration 10, team Mesh) Embertusk's Heat Shield: an ember bubble
 		kind = "shield"
-		V4.heatStop[id] = function() -- (heat_end: dropped early)
+		-- (iteration 10 QC) a recast replaces the old bubble; only our own stop is cleared later
+		local prev = V4.heatStop[id]
+		if prev then
+			prev()
+		end
+		local function stopFn() -- (heat_end: dropped early)
 			stopped = true
 		end
+		myStop = stopFn
+		V4.heatStop[id] = stopFn
 	end
 	local shape = if kind == "shield" then Enum.PartType.Ball else Enum.PartType.Cylinder
 	local p = getPart(shape, Vector3.one * 0.2, color, 0.75, true)
@@ -1915,8 +1923,8 @@ local function abilityAura(id: number, kind: string, dur: number, r: number, col
 		if shell and V4.AM then
 			V4.AM.put(shell)
 		end
-		if heat and not stopped then
-			V4.heatStop[id] = nil
+		if heat and myStop ~= nil and V4.heatStop[id] == myStop then
+			V4.heatStop[id] = nil -- (iteration 10 QC) not a newer bubble's stop
 		end
 	end)
 end
@@ -4147,6 +4155,25 @@ local handlers: { [string]: (any) -> () } = {
 	status = function(ev)
 		if V4.AM then
 			V4.AM.status(ev)
+		end
+	end,
+	-- (iteration 10 QC) the status ran out / was cleared: drop its visual (n = 0)
+	status_end = function(ev)
+		if V4.AM then
+			V4.AM.status({ kind = ev.kind, id = ev.id, eid = ev.eid, n = 0 })
+		end
+	end,
+	-- (iteration 10 QC) boss Cleanse resolved: shed its burn / chill visuals, plus a frost-white
+	-- flash ring as the tell (the ward follows for `ward` s)
+	bossCleanse = function(ev)
+		local eid = tonumber(ev.id)
+		if V4.AM and eid then
+			V4.AM.status({ kind = "burn", eid = eid, n = 0 })
+			V4.AM.status({ kind = "chill", eid = eid, n = 0 })
+		end
+		local x, z = tonumber(ev.x), tonumber(ev.z)
+		if x and z then
+			expandingDisc(x, z, 9, Color3.fromRGB(235, 245, 255), 0.45, 0.35)
 		end
 	end,
 	revive = function(ev)

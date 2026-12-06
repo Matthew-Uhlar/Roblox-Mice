@@ -1793,6 +1793,18 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 	-- each attacker has its own PVP_LOCKOUT. A bigger hit inside the lockout only
 	-- tops up the difference (an ability landing with a weapon hit still counts).
 	local pvp = by ~= nil and by.isHero == true
+	local st = p.stats
+	-- (iteration 10 QC) scale reductions (projectile resist, PvP Heat Shield) apply
+	-- BEFORE the lockout compare, so `lock.amount` and the next hit share one scale.
+	if source == "projectile" then
+		local res = st.projectileResist
+		if finite(res) and res > 0 then
+			amount *= 1 - math.min(res, World.PROJECTILE_RESIST_MAX)
+		end
+	end
+	if pvp and p.heat then
+		amount *= 1 - Weapons.heatGuard(p, now, true) -- (iteration 10 QC) Heat Shield, PvP-capped
+	end
 	local lock = nil
 	if pvp then
 		p.pvpLock = p.pvpLock or {}
@@ -1803,7 +1815,6 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 	elseif now < p.iframeUntil then
 		return 0
 	end
-	local st = p.stats
 	local dodge = st.dodge
 	if finite(dodge) and dodge > 0 and self.rng:chance(math.min(dodge, World.DODGE_MAX)) then
 		if pvp then
@@ -1814,12 +1825,6 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 		self:emit({ t = "dodge", id = p.id, x = p.x, z = p.z })
 		return 0
 	end
-	if source == "projectile" then
-		local res = st.projectileResist
-		if finite(res) and res > 0 then
-			amount *= 1 - math.min(res, World.PROJECTILE_RESIST_MAX)
-		end
-	end
 	local dmg
 	if self.mods.oneHitKO and not by then
 		dmg = p.hp
@@ -1828,9 +1833,6 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 			dmg = amount - lock.amount -- top-up: armor was already paid by the first hit
 			lock.amount = amount
 		else
-			if p.heat then
-				amount *= 1 - Weapons.heatGuard(p, now, true) -- (iteration 10) Heat Shield, PvP-capped
-			end
 			-- (iteration 7) + Dig In armour
 			dmg = math.max(1, amount - ((st.armor or 0) + Weapons.anchorArmor(p, now)) * World.PVP_ARMOR_MULT)
 			p.pvpLock[by.id] = { untilT = now + World.PVP_LOCKOUT, amount = amount }
@@ -3879,6 +3881,7 @@ function World.step(self: World, dt: number, now: number): { FxEvent }
 	self._dmgSrc = nil
 	self.hitFx = 0
 	self.statusFx = 0 -- (iteration 10, team Classes) status Fx per step (World.STATUS_FX_CAP)
+	self.statusEndFx = 0 -- (iteration 10 QC) enemy status_end Fx per step (same cap)
 	table.clear(self.hitByEnemy)
 	table.clear(self.hitShare)
 
@@ -4879,8 +4882,10 @@ function World.getPlayer(self: World, id: number): any?
 		-- while sprinting). CombatService / BotService / MoveGuard use this.
 		walkSpeed = p.stats.moveSpeed
 			* (if p.sprinting then World.SPRINT.mult else 1)
-			* (if p.cloak and Weapons.cloaked(p, now) then p.cloak.speed else 1) -- (iteration 9) cloak speed
-			* self:chillFactor(p), -- (iteration 10, team Classes) chill (at most CHILL_PVP_MAX)
+			* (if p.cloak and Weapons.cloaked(p, now) then p.cloak.speed else 1), -- (iteration 9) cloak speed
+		-- (iteration 10 QC) chill is its own factor (not in walkSpeed): movers take
+		-- min(chillMult, slowed and PLAYER_SLOW or 1) via World.slowMult, never the product
+		chillMult = self:chillFactor(p),
 		sprinting = p.sprinting == true,
 		-- v2
 		squad = p.squad,
@@ -6277,14 +6282,19 @@ end
 --          stacks; every hit adds its stacks and refreshes BURN_TIME. Heroes: x BURN_PVP,
 --          then the normal PvP channel (World.damageHeroFrom: rookie / protection rules).
 --   chill  slow: CHILL_SLOW per stack, up to CHILL_MAX stacks, refreshed to CHILL_TIME.
---          Heroes: at most CHILL_PVP_MAX in total (folded into getPlayer().walkSpeed).
+--          Heroes: at most CHILL_PVP_MAX in total (getPlayer().chillMult; iteration 10 QC).
+--          Bosses: at most BOSS_CHILL_MAX stacks' slow (iteration 10 QC).
 -- `e.statusResist` (0..1, default 0) on a target scales the stacks it takes (Gameplay:
 -- bosses take half stacks).
 -- Fx (client contract):
 --   {t="status", kind="burn"|"chill", id=<hero id> | eid=<enemy id>, n=<stacks>, dur, by=<applier>, x, z}
 --       when a target's stack count rises (at most STATUS_FX_CAP per step for enemies;
 --       heroes always). Enemies also carry snapshot flags bit 6 (burning) / bit 7 (chilled).
---   {t="status_end", kind, id | eid}   the status ran out or was cleared (no x / z).
+--       (iteration 10 QC) also re-sent (throttled: STATUS_FX_REFRESH s per target and kind)
+--       when a hit only extends the timer (e.g. at max stacks), so the client visual stays.
+--   {t="status_end", kind, id | eid, x?, z?}   the status ran out or was cleared. Heroes: no
+--       x / z (always sent). Enemies (iteration 10 QC): x / z (FxFilter culls by distance),
+--       at most STATUS_FX_CAP per step.
 World.STATUS_TICK = 0.5
 World.BURN_MAX = 5
 World.BURN_TIME = 3
@@ -6295,7 +6305,11 @@ World.CHILL_MAX = 3
 World.CHILL_TIME = 2.5
 World.CHILL_SLOW = 0.12
 World.CHILL_PVP_MAX = 0.2
+-- (iteration 10 QC) every other slow skips bosses; chill slows them by at most this many
+-- stacks (1 = 12%). Stacks above it still count toward the boss Cleanse.
+World.BOSS_CHILL_MAX = 1
 World.STATUS_FX_CAP = 24
+World.STATUS_FX_REFRESH = 1 -- (iteration 10 QC) s between refresh `status` Fx per target and kind
 World.STATUS_KINDS = table.freeze({ burn = true, chill = true })
 -- Embertusk's Kindled Hide (stats.crowdGuard): mice / champions / bosses within CROWD_RADIUS
 -- count (at most CROWD_MAX); the guard never passes CROWD_GUARD_MAX. PvE damage only.
@@ -6310,6 +6324,20 @@ local function statusTag(t: any, fx: any): any
 		fx.eid = t.id
 	end
 	return fx
+end
+
+-- (iteration 10 QC) status_end: heroes always (no x / z); enemies carry x / z for FxFilter
+-- and are capped per step (World.STATUS_FX_CAP), like the `status` rises.
+local function emitStatusEnd(w: any, t: any, kind: string)
+	if t.isHero then
+		w:emit(statusTag(t, { t = "status_end", kind = kind }))
+		return
+	end
+	if (w.statusEndFx or 0) >= World.STATUS_FX_CAP then
+		return
+	end
+	w.statusEndFx = (w.statusEndFx or 0) + 1
+	w:emit(statusTag(t, { t = "status_end", kind = kind, x = t.x, z = t.z }))
 end
 
 -- Adds `stacks` of `kind` ("burn" | "chill") from hero `by` (or nil) to target `t`.
@@ -6355,8 +6383,11 @@ function World.applyStatus(self: World, t: any, kind: string, stacks: number, by
 				per *= s.pveDamageMult
 			end
 		end
+		-- (iteration 10 QC) the credited burner is the one whose dps is kept
+		if cur <= 0 or per >= (st.burnDps or 0) then
+			st.burnBy = by
+		end
 		st.burnDps = if cur > 0 then math.max(st.burnDps or 0, per) else per
-		st.burnBy = by
 		if cur <= 0 then
 			st.burnTick = now + World.STATUS_TICK
 		end
@@ -6367,12 +6398,18 @@ function World.applyStatus(self: World, t: any, kind: string, stacks: number, by
 		st.chillBy = by
 	end
 	local after = st[kind]
-	if math.ceil(after - 1e-6) > math.ceil(before - 1e-6) then
+	-- (iteration 10 QC) a hit that only extends the timer (max stacks) re-sends the Fx at
+	-- most every STATUS_FX_REFRESH s, so the client visual does not run out under it
+	local rose = math.ceil(after - 1e-6) > math.ceil(before - 1e-6)
+	local fxKey = kind .. "FxAt"
+	local refresh = not rose and now >= (st[fxKey] or -math.huge) + World.STATUS_FX_REFRESH
+	if rose or refresh then
 		local cap = t.isHero or (self.statusFx or 0) < World.STATUS_FX_CAP
 		if cap then
 			if not t.isHero then
 				self.statusFx = (self.statusFx or 0) + 1
 			end
+			st[fxKey] = now
 			self:emit(statusTag(t, {
 				t = "status",
 				kind = kind,
@@ -6404,11 +6441,26 @@ function World.chillFactor(self: World, t: any): number
 	if not st or (st.chill or 0) <= 0 or self.now >= (st.chillUntil or 0) then
 		return 1
 	end
-	local slow = st.chill * World.CHILL_SLOW
+	local stacks = st.chill
+	if t.isBoss then
+		stacks = math.min(stacks, World.BOSS_CHILL_MAX) -- (iteration 10 QC) bosses: one stack's slow at most
+	end
+	local slow = stacks * World.CHILL_SLOW
 	if t.isHero then
 		slow = math.min(slow, World.CHILL_PVP_MAX)
 	end
 	return 1 - math.clamp(slow, 0, 0.9)
+end
+
+-- (iteration 10 QC) Movement factor for a getPlayer() info: the stronger of chill
+-- (info.chillMult) and the shared slow (info.slowed -> `slow`, default PLAYER_SLOW).
+-- They never multiply. CombatService / BotService / Headless apply it to walkSpeed.
+function World.slowMult(info: any, slow: number?): number
+	local m = if type(info) == "table" and finite(info.chillMult) then info.chillMult else 1
+	if type(info) == "table" and info.slowed then
+		m = math.min(m, slow or World.PLAYER_SLOW)
+	end
+	return m
 end
 
 -- Ends one status (kind) or both (nil) on a target.
@@ -6421,7 +6473,7 @@ function World.clearStatus(self: World, t: any, kind: string?)
 		if (kind == nil or kind == k) and (st[k] or 0) > 0 then
 			st[k] = 0
 			st[k .. "Until"] = nil
-			self:emit(statusTag(t, { t = "status_end", kind = k }))
+			emitStatusEnd(self, t, k) -- (iteration 10 QC) x / z + cap for enemies
 		end
 	end
 end
@@ -6436,14 +6488,14 @@ function World._tickStatus(self: World, t: any, now: number): boolean
 	end
 	if (st.chill or 0) > 0 and now >= (st.chillUntil or 0) then
 		st.chill = 0
-		self:emit(statusTag(t, { t = "status_end", kind = "chill" }))
+		emitStatusEnd(self, t, "chill") -- (iteration 10 QC)
 	end
 	if (st.burn or 0) <= 0 then
 		return false
 	end
 	if now >= (st.burnUntil or 0) then
 		st.burn = 0
-		self:emit(statusTag(t, { t = "status_end", kind = "burn" }))
+		emitStatusEnd(self, t, "burn") -- (iteration 10 QC)
 		return false
 	end
 	if now < (st.burnTick or 0) then

@@ -292,8 +292,9 @@ local function applyHumanoids()
 			speed = 0
 		elseif info.downed then
 			speed *= CombatService.DOWNED_SPEED
-		elseif info.slowed then
-			speed *= CombatService.SLOW_SPEED
+		else
+			-- (iteration 10 QC) the stronger of chill and the slow, never both
+			speed *= WorldModule.slowMult(info, CombatService.SLOW_SPEED)
 		end
 		if info.anchored and not info.dead then
 			speed = 0 -- (iteration 7, team Classes) Dig In: rooted

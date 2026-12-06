@@ -686,8 +686,8 @@ function Headless._drive(self: any, dt: number)
 			else 16
 		if info.downed then
 			speed *= World.DOWNED_SPEED
-		elseif info.slowed then
-			speed *= World.PLAYER_SLOW
+		else
+			speed *= World.slowMult(info) -- (iteration 10 QC) chill vs slow: the stronger one
 		end
 		local frac = math.clamp(m.intent.speedFrac or 0, 0, 1)
 		local tx, tz = (m.intent.moveX or 0) * speed * frac, (m.intent.moveZ or 0) * speed * frac

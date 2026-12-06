@@ -206,7 +206,7 @@ T.describe("Status effects: chill", function()
 		local free, slow = travel(false), travel(true)
 		T.truthy(slow < free * (1 - World.CHILL_SLOW * 2), string.format("%.2f vs %.2f", slow, free))
 	end)
-	T.it("heroes: at most CHILL_PVP_MAX slower, in walkSpeed; cleared on going down", function()
+	T.it("heroes: at most CHILL_PVP_MAX slower (chillMult); cleared on going down", function()
 		local w = newWorld()
 		local a = addHero(w, "elephante", 1, 0, 0, 1, true)
 		local h = addHero(w, "elephante", 2, 5, 0, 2, true)
@@ -215,7 +215,10 @@ T.describe("Status effects: chill", function()
 		local info = w:getPlayer(2)
 		T.eq(info.chillStacks, 3)
 		T.near(info.chillSlow, World.CHILL_PVP_MAX, 1e-9)
-		T.near(info.walkSpeed, base * (1 - World.CHILL_PVP_MAX), 1e-6)
+		-- (iteration 10 QC) chill is its own factor; with the shared slow the stronger wins
+		T.near(info.walkSpeed, base, 1e-6)
+		T.near(info.walkSpeed * World.slowMult(info), base * (1 - World.CHILL_PVP_MAX), 1e-6)
+		T.near(World.slowMult({ chillMult = info.chillMult, slowed = true }), World.PLAYER_SLOW, 1e-9)
 		w:applyStatus(h, "burn", 2, a)
 		w:damagePlayer(h, 1e6, "contact")
 		local fx = w:step(DT, w.now + DT)
@@ -436,6 +439,98 @@ T.describe("Ele Fonte frost variant", function()
 		T.truthy(w:getPlayer(2).chillSlow <= World.CHILL_PVP_MAX + 1e-9)
 		T.truthy(w:getPlayer(2).chillStacks >= 1, "rival chilled")
 		T.truthy(p ~= nil and rival ~= nil)
+	end)
+end)
+
+-- (iteration 10 QC) review fixes
+T.describe("Iteration 10 QC", function()
+	T.it("PvP Heat Shield guard is on the lockout's scale: a raw repeat hit tops up nothing", function()
+		local w = newWorld()
+		local a = addHero(w, "elephante", 1, 0, 0, 1, true)
+		local p = addHero(w, "elephante", 2, 3, 0, 2, true)
+		w:step(DT, w.now + DT)
+		p.stats.dodge = 0
+		p.heat = { untilT = w.now + 5, guard = 0.35 }
+		local hp0 = p.hp
+		T.truthy(w:damagePlayer(p, 20, "melee", a) > 0)
+		local hp1 = p.hp
+		T.truthy(hp0 - hp1 < 20, "guarded")
+		w:damagePlayer(p, 20, "melee", a)
+		T.near(p.hp, hp1, 1e-9, "same raw hit inside the lockout: no top-up past the shield")
+	end)
+	T.it("chill and the shared slow: the stronger factor, never the product", function()
+		T.near(World.slowMult({ chillMult = 0.8, slowed = true }), World.PLAYER_SLOW, 1e-9)
+		T.near(World.slowMult({ chillMult = 0.8, slowed = false }), 0.8, 1e-9)
+		T.near(World.slowMult({ slowed = true }, 0.5), 0.5, 1e-9)
+		T.eq(World.slowMult({}), 1)
+	end)
+	T.it("bosses: chill slows by at most BOSS_CHILL_MAX stacks (stacks still count)", function()
+		local w = newWorld()
+		local p = addHero(w, "elephante", 1, 0, 0, 1, true)
+		local e = dummy(w, 40, 0)
+		e.isBoss = true
+		w:applyStatus(e, "chill", 3, p)
+		local _, c = w:statusOf(e)
+		T.eq(c, 3)
+		T.near(w:chillFactor(e), 1 - World.CHILL_SLOW * World.BOSS_CHILL_MAX, 1e-9)
+	end)
+	T.it("enemy status_end carries x / z and is capped per step", function()
+		local w = newWorld()
+		local p = addHero(w, "elephante", 1, 0, 0, 1, true)
+		local mice = {}
+		for i = 1, World.STATUS_FX_CAP + 10 do
+			table.insert(mice, dummy(w, 40 + i, 30))
+		end
+		w:step(DT, w.now + DT)
+		for _, e in mice do
+			w:applyStatus(e, "chill", 1, p)
+		end
+		local most, seen = 0, 0
+		for _ = 1, math.floor((World.CHILL_TIME + 0.5) / DT) do
+			local fx = w:step(DT, w.now + DT)
+			local n = 0
+			for _, f in fx do
+				if f.t == "status_end" and f.eid ~= nil then
+					n += 1
+					T.truthy(type(f.x) == "number" and type(f.z) == "number", "x / z")
+				end
+			end
+			most = math.max(most, n)
+			seen += n
+		end
+		T.eq(most, World.STATUS_FX_CAP)
+		T.eq(seen, World.STATUS_FX_CAP)
+	end)
+	T.it("a timer-only refresh at max stacks re-sends status, at most once per second", function()
+		local w = newWorld()
+		local p = addHero(w, "elephante", 1, 0, 0, 1, true)
+		local e = dummy(w, 40, 0)
+		w:step(DT, w.now + DT)
+		w:applyStatus(e, "burn", World.BURN_MAX, p)
+		local function statusFx(): number
+			local fx = w:step(DT, w.now + DT)
+			return count(fx, function(f)
+				return f.t == "status" and f.eid == e.id and f.n == World.BURN_MAX
+			end)
+		end
+		T.eq(statusFx(), 1)
+		w:applyStatus(e, "burn", 1, p)
+		T.eq(statusFx(), 0, "throttled")
+		run(w, World.STATUS_FX_REFRESH)
+		w:applyStatus(e, "burn", 1, p)
+		T.eq(statusFx(), 1, "refreshed")
+	end)
+	T.it("burnBy stays with the burner whose dps is kept", function()
+		local w = newWorld()
+		local strong = addHero(w, "elephante", 1, 0, 0, 1, true)
+		local weak = addHero(w, "elephante", 2, 0, 5, 1, true)
+		strong.stats.damageMult = 2
+		weak.stats.damageMult = 1
+		local e = dummy(w, 40, 0)
+		w:applyStatus(e, "burn", 1, strong)
+		w:applyStatus(e, "burn", 1, weak)
+		T.eq(e.st.burnBy, strong)
+		T.near(e.st.burnDps, World.BURN_DPS * 2 * (strong.stats.pveDamageMult or 1), 1e-9)
 	end)
 end)
 

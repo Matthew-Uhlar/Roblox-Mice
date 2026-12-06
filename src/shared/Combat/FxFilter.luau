@@ -50,7 +50,8 @@ local POINT_CULL: { [string]: boolean } = {
 	trap = true, -- Mousetrap Field snap (the telegraph before it is always sent)
 	dodge = true, -- v2 gear dodge flash
 	tk = true, -- (iteration 6, team Talents) mechanic Fx; "state" has no x: always sent
-	status = true, -- (iteration 10, team Classes) burn / chill stacks rose (status_end has no x: always sent)
+	status = true, -- (iteration 10, team Classes) burn / chill stacks rose
+	status_end = true, -- (iteration 10 QC) enemies carry x / z; heroes' have none (always sent)
 }
 
 FxFilter.ALWAYS = table.freeze({

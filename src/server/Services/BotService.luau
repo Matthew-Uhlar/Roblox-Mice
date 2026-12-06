@@ -788,8 +788,14 @@ local function stepBots(dt: number)
 			else BotService.DEFAULT_SPEED
 		if info.downed then
 			speed *= BotService.DOWNED_SPEED
-		elseif info.slowed then
-			speed *= BotService.SLOW_SPEED -- same x0.6 CombatService gives humans
+		else
+			-- (iteration 10 QC) the stronger of chill and the slow (x0.6, like humans), never
+			-- both (World.slowMult)
+			local m = if finite(info.chillMult) then info.chillMult else 1
+			if info.slowed then
+				m = math.min(m, BotService.SLOW_SPEED)
+			end
+			speed *= m
 		end
 		if info.anchored then
 			-- (iteration 7, team Classes) Dig In: rooted (the world keeps the position)
