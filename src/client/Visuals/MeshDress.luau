@@ -82,6 +82,29 @@ do
 		MeshModels = if ok then mod else nil
 	end
 end
+-- (Visual QA) ground height under landmarks (plateaus / ramps)
+local ArenaHeight: any = nil
+do
+	local inst = script.Parent:FindFirstChild("ArenaHeight")
+	if inst and inst:IsA("ModuleScript") then
+		local ok, mod = pcall(require, inst)
+		ArenaHeight = if ok and type(mod) == "table" then mod else nil
+	end
+end
+
+-- (Visual QA) world-space bounds of a part: Size is in the part's own frame, so a
+-- rotated part (an upright trunk cylinder, a flat disc, a tilted slab) must not
+-- use Position +- Size / 2 (that floated trees and sank stalls / altars / camps).
+function MeshDress.partBounds(p: BasePart): (Vector3, Vector3)
+	local cf, h = p.CFrame, p.Size / 2
+	local rx, ry, rz = cf.XVector, cf.YVector, cf.ZVector
+	local e = Vector3.new(
+		math.abs(rx.X) * h.X + math.abs(ry.X) * h.Y + math.abs(rz.X) * h.Z,
+		math.abs(rx.Y) * h.X + math.abs(ry.Y) * h.Y + math.abs(rz.Y) * h.Z,
+		math.abs(rx.Z) * h.X + math.abs(ry.Z) * h.Y + math.abs(rz.Z) * h.Z
+	)
+	return p.Position - e, p.Position + e
+end
 
 type Target = {
 	model: Instance,
@@ -268,9 +291,9 @@ local function dress(t: Target): boolean
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") and d.Transparency < 1 and d.Material ~= Enum.Material.Neon then
 			table.insert(hidden, d)
-			local h = d.Size / 2
-			lo = lo:Min(d.Position - h)
-			hi = hi:Max(d.Position + h)
+			local plo, phi = MeshDress.partBounds(d)
+			lo = lo:Min(plo)
+			hi = hi:Max(phi)
 		end
 	end
 	if #hidden == 0 then
@@ -321,7 +344,17 @@ local function dress(t: Target): boolean
 		elseif t.portal then math.atan2(t.x, t.z)
 		elseif t.fit == "radius" then ((t.x * 12.9898 + t.z * 78.233) % (2 * math.pi))
 		else math.atan2(t.x, t.z)
-	local base = CFrame.new(t.x, lo.Y, t.z) * CFrame.Angles(0, yaw, 0)
+	-- (Visual QA) landmarks stand on the ground, not on their part model's lowest
+	-- visible part (a rock outcrop is terrain with a moss cap on top; a mesa's
+	-- parts sit on its terrain top): the plateau / ramp height under them
+	local baseY = lo.Y
+	if t.fit == "radius" and not t.portal and ArenaHeight then
+		local ok, gy = pcall(ArenaHeight.at, t.x, t.z)
+		if ok and type(gy) == "number" then
+			baseY = gy
+		end
+	end
+	local base = CFrame.new(t.x, baseY, t.z) * CFrame.Angles(0, yaw, 0)
 	for i, p in prop.parts do
 		p.CFrame = base * prop.offsets[i]
 	end

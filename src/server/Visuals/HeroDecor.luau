@@ -305,9 +305,10 @@ function HeroDecor.apply(character: Model, classId: string, skinId: string?, squ
 	local top = hcf * CF(0, head.Size.Y / 2, 0)
 	local face = hcf * CF(0, 0, -head.Size.Z / 2)
 	local tp: BasePart? = if torso and torso:IsA("BasePart") then torso else nil
-	local back = if tp
-		then tp.CFrame * CF(0, tp.Size.Y * 0.15, tp.Size.Z / 2) * ANG(0, math.pi, 0)
-		else hcf * CF(0, -s, s * 0.5)
+	-- (Visual QA) ClassGear's back frame has -Z toward the body (BotModel: down into
+	-- the elephant's back); the torso's back face is at +Z, so no half turn here
+	-- (the old ANG(0, pi, 0) sank every back item and back accessory into the torso)
+	local back = if tp then tp.CFrame * CF(0, tp.Size.Y * 0.15, tp.Size.Z / 2) else hcf * CF(0, -s, s * 0.5)
 	local neck = if tp then tp.CFrame * CF(0, tp.Size.Y / 2, 0) else hcf * CF(0, -head.Size.Y / 2, 0)
 	local anchors = { top = top, face = face, back = back, neck = neck }
 

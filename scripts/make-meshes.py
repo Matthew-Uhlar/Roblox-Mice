@@ -1965,7 +1965,9 @@ def w_ele_fonte():  # water staff
     for i in range(3):
         a = i / 3 * 2 * math.pi
         orb.add(cone((0, 1.95, 0), (math.cos(a) * 0.25, 2.45, math.sin(a) * 0.25), 0.05, 0.02), k=0.04)
-    m.group(rgb(160, 230, 255), min_tris=60, piece="glow").add(sphere((0, 2.2, -0.12), 0.16))
+    # (Visual QA) the glow core sat fully inside the opaque orb (invisible): set it
+    # into the orb's front face so a Neon cap shows
+    m.group(rgb(160, 230, 255), min_tris=60, piece="glow").add(sphere((0, 2.2, -0.26), 0.13))
     m.piece("glow", joint=(0, 2.2, 0), neon=True, anim=anim("pulse", 0.3, 4))
     return m
 

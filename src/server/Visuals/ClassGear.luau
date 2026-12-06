@@ -461,9 +461,10 @@ BACKS.trunkillery = function(m, b, s, c, out) -- the coconut mortar on her back
 end
 -- (iteration 9, team Classes) Ele-Phantom
 BACKS.ele_phantom = function(m, b, s, c, out) -- a short tattered cape
-	add(out, Build.block(m, V3(1.1, 1.1, 0.08) * s, b * CF(0, -0.35 * s, 0.32 * s), c.body, M.Fabric))
-	add(out, Build.wedge(m, V3(1.1, 0.35, 0.08) * s, b * CF(0, -1.05 * s, 0.32 * s), c.body, M.Fabric))
-	add(out, Build.block(m, V3(1.15, 0.12, 0.12) * s, b * CF(0, 0.22 * s, 0.3 * s), c.accent, M.Fabric))
+	-- (Visual QA) laid on the back (was 0.32 * s off it: a floating sheet)
+	add(out, Build.block(m, V3(1.1, 1.1, 0.08) * s, b * CF(0, -0.35 * s, 0.1 * s), c.body, M.Fabric))
+	add(out, Build.wedge(m, V3(1.1, 0.35, 0.08) * s, b * CF(0, -1.05 * s, 0.1 * s), c.body, M.Fabric))
+	add(out, Build.block(m, V3(1.15, 0.12, 0.12) * s, b * CF(0, 0.22 * s, 0.1 * s), c.accent, M.Fabric))
 end
 
 function ClassGear.back(
@@ -893,9 +894,10 @@ ACC.tall_toque = function(m, at, s, c, out)
 	add(out, Build.ball(m, 0.95 * s, at.top * CF(0, 1.35 * s, 0), c.accent, M.Fabric))
 end
 ACC.iron_apron = function(m, at, s, c, out)
+	-- (Visual QA) on the chest's front face (was -0.05 * s: inside the torso)
 	add(
 		out,
-		Build.block(m, V3(0.9, 1.1, 0.08) * s, at.neck * CF(0, -0.6 * s, -0.05 * s), c.accent, M.DiamondPlate)
+		Build.block(m, V3(0.9, 1.1, 0.08) * s, at.neck * CF(0, -0.6 * s, -0.46 * s), c.accent, M.DiamondPlate)
 	)
 end
 ACC.star_toque = function(m, at, s, c, out)
