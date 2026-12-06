@@ -11,8 +11,47 @@ local H = require("../sim/Headless")
 local MatchState = require("../../src/shared/Run/MatchState")
 local Classes = require("../../src/shared/Config/Classes")
 
-local SEEDS =
-	{ 3, 14, 15, 92, 65, 35, 89, 79, 32, 38, 46, 26, 43, 138, 27, 95, 2, 88, 41, 97, 16, 93, 99, 37 }
+-- (iteration 10, team Gameplay) 36 seeds (the first 24 are the old ones): a new class reseats
+-- the bots (BotRoster picks from Classes.ORDER) and swung eliminations per match 1.2 -> 0.92 on
+-- 24; the thresholds are unchanged.
+local SEEDS = {
+	3,
+	14,
+	15,
+	92,
+	65,
+	35,
+	89,
+	79,
+	32,
+	38,
+	46,
+	26,
+	43,
+	138,
+	27,
+	95,
+	2,
+	88,
+	41,
+	97,
+	16,
+	93,
+	99,
+	37,
+	5,
+	8,
+	11,
+	19,
+	24,
+	50,
+	57,
+	61,
+	72,
+	84,
+	101,
+	117,
+}
 local C = MatchState.CONFIG
 -- Live server limits per stage (RunDirector): waves + boss timeout + the
 -- stage-clear beat, the route choice and the extraction window.

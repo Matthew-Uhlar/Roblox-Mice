@@ -183,7 +183,12 @@ T.describe("New POIs", function()
 		T.eq(#vfx, 1)
 		-- (iteration 9) heist mice surge at the vault: keep this hero alive for the check
 		w.players[1].invulnUntil = math.huge
+		-- (iteration 10, team Gameplay) surge mice in the ring stall it (HEIST_SURGE_HOLD,
+		-- GameplayIter10); this case times the plain channel
+		local hold = Config.HEIST_SURGE_HOLD
+		Config.HEIST_SURGE_HOLD = math.huge
 		local fx2, evs2 = run(w, Config.get("cheese_vault").channel :: number)
+		Config.HEIST_SURGE_HOLD = hold
 		local r = of(evs2, "type", "poiReward")
 		T.eq(#r, 1)
 		T.eq(r[1].kind, "vault")

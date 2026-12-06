@@ -871,7 +871,8 @@ end
 
 local function heistSurge(w: any, e: any)
 	local n = Config.HEIST_SURGE_BASE + math.max(1, w.stage or 1)
-	local elites = if (w.stage or 1) >= 3 then 1 else 0
+	-- (iteration 10, team Gameplay) the elites per surge are config (was 1 from stage 3)
+	local elites = if (w.stage or 1) >= Config.HEIST_SURGE_ELITE_FROM then Config.HEIST_SURGE_ELITES else 0
 	local cap = w.cap
 	-- the surge is the vault's own, not refused by the wave cap, but (iteration 9 QC) a
 	-- finite live-mouse cap: HEIST_SURGE_LIVE_CAP (= World.DEFAULT_CAP)
@@ -886,11 +887,36 @@ local function heistSurge(w: any, e: any)
 			pcall(w.spawnEnemy, w, nil, e.x + math.cos(a) * d, e.z + math.sin(a) * d, i <= elites)
 		if ok and enemy then
 			spawned += 1
+			if type(enemy) == "table" then
+				e.surgeMice = e.surgeMice or {}
+				table.insert(e.surgeMice, enemy) -- (iteration 10, team Gameplay) they hold the ring
+			end
 		end
 	end
 	w.cap = cap
 	w:emit({ t = "vault", id = e.id, x = e.x, z = e.z, phase = "surge", squad = e.squad, n = spawned })
 end
+
+-- (iteration 10, team Gameplay) live surge mice of this attempt inside the ring (the list
+-- drops the dead ones as it goes)
+local function heistMiceInside(e: any): number
+	local list = e.surgeMice
+	if not list or #list == 0 then
+		return 0
+	end
+	local n = 0
+	local r2 = e.r * e.r
+	for i = #list, 1, -1 do
+		local m = list[i]
+		if not m.alive then
+			table.remove(list, i)
+		elseif (m.x - e.x) ^ 2 + (m.z - e.z) ^ 2 <= r2 then
+			n += 1
+		end
+	end
+	return n
+end
+Pois._heistMiceInside = heistMiceInside
 
 local function heistStart(w: any, e: any, sq: number, by: any, now: number)
 	e.squad = sq
@@ -902,6 +928,7 @@ local function heistStart(w: any, e: any, sq: number, by: any, now: number)
 	e.heistTries = (e.heistTries or 0) + 1
 	e.surgeIn = if e.heistTries > 1 then Config.HEIST_SURGE_EVERY else 0
 	e.surges = 0
+	e.surgeMice = {} -- (iteration 10, team Gameplay)
 	table.clear(e.usedBy)
 	markUser(e, by.id)
 	-- rival squads with a standing hero within HEIST_ALERT_RADIUS get the ping
@@ -1000,8 +1027,10 @@ local function updateHeist(w: any, e: any, dt: number, now: number)
 		heistFail(w, e, now)
 		return
 	end
-	setContested(w, e, rivals > 0)
-	if #owners > 0 and rivals == 0 then
+	-- (iteration 10, team Gameplay) surge mice inside the ring hold it like a rival
+	local held = heistMiceInside(e) >= Config.HEIST_SURGE_HOLD
+	setContested(w, e, rivals > 0 or held)
+	if #owners > 0 and rivals == 0 and not held then
 		e.progress = math.min(1, e.progress + dt / math.max(0.05, e.channel))
 		-- (iteration 9 QC) surges only while progress advances (not contested / stalled),
 		-- at most ceil(channel / SURGE_EVERY) + 1 per attempt

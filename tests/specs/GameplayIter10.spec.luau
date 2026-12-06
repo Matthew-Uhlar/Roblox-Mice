@@ -128,19 +128,27 @@ T.describe("Bosses vs status effects (iteration 10)", function()
 		end)
 		T.eq(#of(fx, "style", "bossCleanse"), 0, "below BOSS_CLEANSE_STACKS")
 		local w2, boss2 = bossWorld()
-		local fx2 = run(w2, World.BOSS_INTRO + World.BOSS_CLEANSE_FIRST + World.BOSS_CLEANSE_CD - 1, function()
-			w2:applyStatus(boss2, "burn", 4, nil)
-			w2:applyStatus(boss2, "chill", 2, nil)
-		end)
+		local fx2 = run(
+			w2,
+			World.BOSS_INTRO + World.BOSS_CLEANSE_FIRST + World.BOSS_CLEANSE_CD - 1,
+			function()
+				w2:applyStatus(boss2, "burn", 4, nil)
+				w2:applyStatus(boss2, "chill", 2, nil)
+			end
+		)
 		T.eq(#of(fx2, "style", "bossCleanse"), 1, "one per cooldown")
 	end)
 end)
 
 T.describe("Vault heist: the human's squad joins (iteration 10)", function()
 	local function view(heistSquad: number?, state: string, withHuman: boolean): any
-		local allies = { { id = -1001, x = 0, z = 0, hp = 100, maxHp = 100, downed = false, isBot = true, squad = 1 } }
+		local allies =
+			{ { id = -1001, x = 0, z = 0, hp = 100, maxHp = 100, downed = false, isBot = true, squad = 1 } }
 		if withHuman then
-			table.insert(allies, { id = 1001, x = -5, z = 0, hp = 100, maxHp = 100, downed = false, squad = 1 })
+			table.insert(
+				allies,
+				{ id = 1001, x = -5, z = 0, hp = 100, maxHp = 100, downed = false, squad = 1 }
+			)
 		end
 		return {
 			self = { x = 0, z = 0, hp = 100, maxHp = 100, downed = false, abilityReady = false, squad = 1 },
@@ -175,6 +183,45 @@ T.describe("Vault heist: the human's squad joins (iteration 10)", function()
 		local b3 = BotBrain.new(-1001, "elephante", Rng.new(3))
 		local i3 = b3:think(view(2, "active", true), 0.1)
 		T.truthy(i3.moveX * i3.speedFrac <= 0.5, "a rival's heist that far away is not ours to hold")
+	end)
+
+	T.it("surge mice inside the ring hold the heist until the squad clears them", function()
+		local w = World.new({
+			rng = Rng.new(8),
+			mods = Defaults.mods({ enemyDamageMult = 0 }),
+			arenaRadius = 400,
+			obstacles = {},
+			enemyPool = { "mouse" },
+			cycle = 1,
+			stage = 2,
+			enemyCap = 0,
+		} :: any)
+		local wpn = Defaults.weapon("bolt")
+		wpn.damage = 0 -- a robber that never clears the surge
+		w:addPlayer(1, Defaults.stats(), wpn, Defaults.ability("burst"), 0, 0, 1)
+		local id = w:addPoi({ kind = "cheese_vault", x = 0, z = 0 })
+		w:startWaves(300)
+		run(w, PoiConfig.HEIST_ARM + 0.2)
+		local e
+		for _, o in w.poiList do
+			if o.id == id then
+				e = o
+			end
+		end
+		T.truthy(e ~= nil and e.state == "active", "started")
+		T.truthy(#(e.surgeMice or {}) > 0, "the surge is tracked")
+		run(w, 6) -- the mice walk into the ring
+		T.truthy(Pois._heistMiceInside(e) >= PoiConfig.HEIST_SURGE_HOLD, "mice in the ring")
+		T.eq(e.contested, true, "held (Fx contested)")
+		local p0 = e.progress
+		run(w, 2)
+		T.near(e.progress, p0, 1e-6, "no progress while the mice hold it")
+		-- the squad clears them: progress resumes
+		for _, m in e.surgeMice do
+			w:_killEnemy(m, nil, true, true)
+		end
+		run(w, 1)
+		T.truthy(e.progress > p0, "progress resumes")
 	end)
 
 	T.it("the heist QC caps hold with the iteration 10 tuning", function()

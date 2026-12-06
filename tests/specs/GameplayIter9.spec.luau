@@ -169,6 +169,10 @@ T.describe("Herd Formation (Config/Formation)", function()
 end)
 
 T.describe("Cheese Vault heist (mode heist)", function()
+	-- (iteration 10, team Gameplay) these heroes deal no damage, so surge mice would hold the
+	-- ring (Config HEIST_SURGE_HOLD, covered in GameplayIter10): off for the iteration 9 cases
+	local hold = Config.HEIST_SURGE_HOLD
+	Config.HEIST_SURGE_HOLD = math.huge
 	T.it("at most one per stage, never before stage 2", function()
 		local found = 0
 		for seed = 1, 300 do
@@ -203,73 +207,77 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		end
 	end)
 
-	T.it("a 20 s squad channel: rivals nearby are alerted, mice surge, the squad is paid", function()
-		local w = newWorld(3, 3, { enemyDamageMult = 0 })
-		addHero(w, 1, 0, 0, 1)
-		addHero(w, 2, 60, 60, 1) -- squadmate far away: paid too
-		addHero(w, 3, 100, 0, 2) -- inside the alert radius
-		addHero(w, 4, 380, 0, 3) -- too far for the ping
-		local id = w:addPoi({ kind = "cheese_vault", x = 0, z = 0 })
-		local def = Config.get("cheese_vault") :: any
-		T.eq(def.mode, "heist")
-		T.eq(def.channel, 20)
-		w:startWaves(300)
-		local fx0, evs0 = run(w, 0.5)
-		T.eq(#of(evs0, "type", "poiAlert"), 0, "not armed yet (HEIST_ARM)")
-		local fx, evs = run(w, Config.HEIST_ARM)
-		for _, f in fx0 do
-			table.insert(fx, f)
+	T.it(
+		"a squad channel (20 s; iteration 10: 35 s): rivals nearby are alerted, mice surge, the squad is paid",
+		function()
+			local w = newWorld(3, 3, { enemyDamageMult = 0 })
+			addHero(w, 1, 0, 0, 1)
+			addHero(w, 2, 60, 60, 1) -- squadmate far away: paid too
+			addHero(w, 3, 100, 0, 2) -- inside the alert radius
+			addHero(w, 4, 380, 0, 3) -- too far for the ping
+			local id = w:addPoi({ kind = "cheese_vault", x = 0, z = 0 })
+			local def = Config.get("cheese_vault") :: any
+			T.eq(def.mode, "heist")
+			T.eq(def.channel, 35) -- (iteration 10, team Gameplay) was 20
+			w:startWaves(300)
+			local fx0, evs0 = run(w, 0.5)
+			T.eq(#of(evs0, "type", "poiAlert"), 0, "not armed yet (HEIST_ARM)")
+			local fx, evs = run(w, Config.HEIST_ARM)
+			for _, f in fx0 do
+				table.insert(fx, f)
+			end
+			local alert = of(evs, "type", "poiAlert")
+			T.eq(#alert, 1)
+			T.eq(alert[1].squad, 1)
+			T.deepEq(alert[1].alerted, { 2 })
+			local start = of(of(fx, "t", "vault"), "phase", "start")
+			T.eq(#start, 1)
+			T.eq(start[1].dur, def.channel)
+			T.eq(start[1].heist, true)
+			T.deepEq(start[1].alerted, { 2 })
+			local surge = of(of(fx, "t", "vault"), "phase", "surge")
+			T.eq(#surge, 1, "a surge at once")
+			T.truthy((surge[1].n or 0) >= Config.HEIST_SURGE_BASE + 3, "stage 3: base + 3 mice + an elite")
+			T.truthy(w.liveCount > 0, "mice at the vault")
+			T.eq(w.players[1].carrying, Pois.HEIST_CARRY, "robbing: no cloaking")
+			T.eq(w.players[2].carrying, nil, "outside the ring")
+			local view = poiOf(w, id)
+			T.eq(view.state, "active")
+			T.eq(view.squad, 1)
+			local fx2, evs2 = run(w, def.channel)
+			local r = of(evs2, "type", "poiReward")
+			T.eq(#r, 1)
+			T.eq(r[1].kind, "vault")
+			T.eq(r[1].heist, true)
+			T.eq(r[1].rinds, Config.heistRinds(3))
+			T.eq(r[1].members, 2)
+			T.eq(#r[1].items, def.gearItems)
+			local rinds = of(evs2, "type", "rinds")
+			local paid: { [number]: number } = {}
+			for _, e in of(rinds, "kind", "vault") do
+				paid[e.id] = (paid[e.id] or 0) + e.amount
+			end
+			T.eq(paid[1], Config.heistRinds(3))
+			T.eq(paid[2], Config.heistRinds(3))
+			T.eq(paid[3], nil)
+			T.eq(#of(of(evs2, "type", "whey"), "kind", "vault"), 2)
+			T.truthy(#of(of(fx2, "t", "vault"), "phase", "surge") >= 3, "mice keep surging")
+			-- (iteration 9 QC) bounded: ceil(20 / 5) + 1 surges per attempt, finite live cap
+			T.eq(Pois.heistSurgeMax({ channel = def.channel }), 5) -- (iteration 10) channel 35, every 8.75
+			T.truthy(
+				#of(of(fx, "t", "vault"), "phase", "surge") + #of(of(fx2, "t", "vault"), "phase", "surge")
+					<= 5
+			)
+			T.truthy(Config.HEIST_SURGE_LIVE_CAP < math.huge)
+			T.eq(w.cap, 0, "the wave cap is restored")
+			T.eq(poiOf(w, id).state, "done")
+			T.eq(w.players[1].carrying, nil, "cleared at the end")
+			for _, f in fx2 do
+				T.truthy(pcall(serde.encode, "json", f), tostring(f.t))
+			end
+			T.truthy(Config.heistRinds(3) > Config.heistRinds(2), "scales with the stage")
 		end
-		local alert = of(evs, "type", "poiAlert")
-		T.eq(#alert, 1)
-		T.eq(alert[1].squad, 1)
-		T.deepEq(alert[1].alerted, { 2 })
-		local start = of(of(fx, "t", "vault"), "phase", "start")
-		T.eq(#start, 1)
-		T.eq(start[1].dur, 20)
-		T.eq(start[1].heist, true)
-		T.deepEq(start[1].alerted, { 2 })
-		local surge = of(of(fx, "t", "vault"), "phase", "surge")
-		T.eq(#surge, 1, "a surge at once")
-		T.truthy((surge[1].n or 0) >= Config.HEIST_SURGE_BASE + 3, "stage 3: base + 3 mice + an elite")
-		T.truthy(w.liveCount > 0, "mice at the vault")
-		T.eq(w.players[1].carrying, Pois.HEIST_CARRY, "robbing: no cloaking")
-		T.eq(w.players[2].carrying, nil, "outside the ring")
-		local view = poiOf(w, id)
-		T.eq(view.state, "active")
-		T.eq(view.squad, 1)
-		local fx2, evs2 = run(w, 20)
-		local r = of(evs2, "type", "poiReward")
-		T.eq(#r, 1)
-		T.eq(r[1].kind, "vault")
-		T.eq(r[1].heist, true)
-		T.eq(r[1].rinds, Config.heistRinds(3))
-		T.eq(r[1].members, 2)
-		T.eq(#r[1].items, def.gearItems)
-		local rinds = of(evs2, "type", "rinds")
-		local paid: { [number]: number } = {}
-		for _, e in of(rinds, "kind", "vault") do
-			paid[e.id] = (paid[e.id] or 0) + e.amount
-		end
-		T.eq(paid[1], Config.heistRinds(3))
-		T.eq(paid[2], Config.heistRinds(3))
-		T.eq(paid[3], nil)
-		T.eq(#of(of(evs2, "type", "whey"), "kind", "vault"), 2)
-		T.truthy(#of(of(fx2, "t", "vault"), "phase", "surge") >= 3, "mice keep surging")
-		-- (iteration 9 QC) bounded: ceil(20 / 5) + 1 surges per attempt, finite live cap
-		T.eq(Pois.heistSurgeMax({ channel = 20 }), 5)
-		T.truthy(
-			#of(of(fx, "t", "vault"), "phase", "surge") + #of(of(fx2, "t", "vault"), "phase", "surge") <= 5
-		)
-		T.truthy(Config.HEIST_SURGE_LIVE_CAP < math.huge)
-		T.eq(w.cap, 0, "the wave cap is restored")
-		T.eq(poiOf(w, id).state, "done")
-		T.eq(w.players[1].carrying, nil, "cleared at the end")
-		for _, f in fx2 do
-			T.truthy(pcall(serde.encode, "json", f), tostring(f.t))
-		end
-		T.truthy(Config.heistRinds(3) > Config.heistRinds(2), "scales with the stage")
-	end)
+	)
 
 	T.it("a rival inside holds it; with nobody of the squad inside it fails and waits", function()
 		local w = newWorld(4, 2, { enemyDamageMult = 0 })
@@ -279,7 +287,8 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		w:startWaves(300)
 		run(w, Config.HEIST_ARM + 5)
 		local p0 = poiOf(w, id).progress
-		T.truthy(p0 > 0.2 and p0 < 0.3, tostring(p0))
+		local ch = (Config.get("cheese_vault") :: any).channel -- (iteration 10, team Gameplay) 35 s
+		T.truthy(math.abs(p0 - 5 / ch) < 0.05, tostring(p0))
 		w:setPlayerPosition(2, 3, 0)
 		run(w, 3)
 		T.eq(poiOf(w, id).contested, true)
@@ -316,7 +325,7 @@ T.describe("Cheese Vault heist (mode heist)", function()
 			addHero(w, 1, 0, 0, 1)
 			w:addPoi({ kind = "cheese_vault", x = 0, z = 0 })
 			w:startWaves(300)
-			local _, evs = run(w, 20.5 + Config.HEIST_ARM)
+			local _, evs = run(w, (Config.get("cheese_vault") :: any).channel + 0.5 + Config.HEIST_ARM)
 			local r = of(evs, "type", "poiReward")[1]
 			T.truthy(r ~= nil)
 			if r and r.voucher then
@@ -365,6 +374,7 @@ T.describe("Cheese Vault heist (mode heist)", function()
 		local i2 = b2:think(view(2, 90), 0.1)
 		T.truthy(i2.moveX > 0.5, "crashes a rival heist")
 	end)
+	Config.HEIST_SURGE_HOLD = hold -- (iteration 10, team Gameplay)
 end)
 
 -- (iteration 9 QC) FxFilter: formation to its own squad, a cloaked taker's pickupTaken

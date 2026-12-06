@@ -70,7 +70,15 @@ end
 
 D.TIERS = {
 	t(1, "mild", "Mild", 0, 0.6, 0.6, 0.8, 1.0), -- iter 3 T-11: reward x1.0 (was 0.75); bases M1 ladder tuning
-	t(2, "medium", "Medium", 0, 0.9, 0.9, 0.95, 1.0), -- iter 8: back to 0.9 / 0.9 / 0.95 with harder champions (iter 7: 1 / 1 / 1)
+	-- iter 8: back to 0.9 / 0.9 / 0.95 with harder champions (iter 7: 1 / 1 / 1)
+	-- (iteration 10, team Gameplay) bosses (and champions) x0.92 HP: a third of Medium's lost
+	-- runs were a boss timing out (the final boss's timeout is no clear). Sim, 72 seeds: 64% -> 76%
+	-- (x0.85 gave 82%: too easy); the base multipliers barely moved it (x0.85 hp/dmg: 69% on 36).
+	(function(): TierDef
+		local d = t(2, "medium", "Medium", 0, 0.9, 0.9, 0.95, 1.0)
+		d.extras = { bossHpMult = 0.92 }
+		return d
+	end)(),
 	t(3, "sharp", "Sharp", 3, 1.3, 1.2, 1.06, 1.2), -- iter 9 (team Gameplay): 1.3 / 1.2 / 1.06 (Herd Formation; sim ~70% -> ~58%); iter 6 (Flow): a base (was 1 / 1 / 1; sim 10/12 -> 7/12)
 	t(4, "extra_sharp", "Extra Sharp", 5, 1.3, 1.2, 1.06, 1.4), -- iter 6: tiers 4-9 share Sharp's base (ordering)
 	t(5, "aged", "Aged", 8, 1.3, 1.2, 1.06, 1.7),

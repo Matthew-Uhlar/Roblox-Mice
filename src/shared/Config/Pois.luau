@@ -198,12 +198,19 @@ Pois.ESCORT_FX_EVERY = 0.5 -- s between position updates (Fx poi with x, z) whil
 -- Team Mesh model hook: obj_cheese_vault.
 Pois.HEIST_FROM_STAGE = 2
 Pois.HEIST_ARM = 1.5 -- s a squad stands inside before the heist starts
-Pois.HEIST_GRACE = 5
+Pois.HEIST_GRACE = 3 -- (iteration 10, team Gameplay) was 5
 Pois.HEIST_RETRY = 8
 Pois.HEIST_ALERT_RADIUS = 150
-Pois.HEIST_SURGE_EVERY = 5
-Pois.HEIST_SURGE_BASE = 3 -- mice per surge: BASE + stage (+ 1 elite from stage 3)
+Pois.HEIST_SURGE_EVERY = 8.75 -- (iteration 10, team Gameplay) was 5; 35 / 8.75 -> 5 surges max (QC cap)
+Pois.HEIST_SURGE_BASE = 10 -- mice per surge: BASE + stage (+ elites); (iteration 10, team Gameplay) was 3
 Pois.HEIST_SURGE_RING = table.freeze({ 12, 18 }) -- studs from the vault centre
+Pois.HEIST_SURGE_ELITE_FROM = 2 -- (iteration 10, team Gameplay) elites join the surge from this stage...
+Pois.HEIST_SURGE_ELITES = 3 -- ...this many per surge
+-- (iteration 10, team Gameplay) this many live surge mice inside the ring hold the heist like a
+-- rival would (Fx contested): the squad has to clear its surges, not just stand there. Sim
+-- (a human who commits, bots joining): 22 of 39 attempts finish (56%); the rest run out of
+-- waves or are abandoned
+Pois.HEIST_SURGE_HOLD = 1
 Pois.HEIST_SURGE_LIVE_CAP = 300 -- (iteration 9 QC) live-mouse cap during a surge (= World.DEFAULT_CAP)
 Pois.HEIST_RINDS = 900 -- per squad member, x the rinds stage scale (RunShop.STAGE_SCALE)
 Pois.HEIST_WHEY = 60 -- per squad member
@@ -352,11 +359,11 @@ local defs: { [string]: PoiDef } = {
 	cheese_vault = {
 		id = "cheese_vault",
 		name = "Cheese Vault",
-		description = "Heist! Hold the ring for 20 s while mice surge (nearby squads are alerted). Rinds, whey, 3 gear items, a big cheese pot and maybe a stall voucher.",
+		description = "Heist! Hold the ring for 35 s while mice surge (mice in the ring stall it; nearby squads are alerted). Rinds, whey, 3 gear items, a big cheese pot and maybe a stall voucher.", -- (iteration 10, team Gameplay)
 		rarity = "uncommon",
 		mode = "heist", -- iteration 9 (was a plain 8 s channel)
 		radius = 9,
-		channel = 20,
+		channel = 35, -- (iteration 10, team Gameplay) was 20 (sim: a coordinated squad ~84% -> ~56%)
 		reward = "vault",
 		color = { 255, 190, 40 },
 		gearItems = 3, -- v3: was 2
