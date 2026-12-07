@@ -352,7 +352,7 @@ if not only or only == "bosses" then
 		holder.Name = "QaBosses"
 		holder.Parent = G.workspace
 		for _, id in Bosses.ORDER do
-			local name = "boss_" .. id
+			local name = MeshModels.resolve("boss_" .. id) -- a fixed _v2 revision (HordeRenderer)
 			local tmpl = MeshModels.template(name)
 			local spec = BossModels.build(id, Bosses.get(id))
 			if not tmpl or not spec then

@@ -990,6 +990,12 @@ def main():
             meta["notes"].append("export: " + n)
     if "meshes" in only:
         names = args.meshes.split(",") if args.meshes else sorted(k for k in MESH_INFO if os.path.exists(os.path.join(MESH_DIR, k + ".glb")))
+        # a mesh superseded by a fixed "<name>_v2" revision (the runtime uses the
+        # revision once uploaded, MeshModels.resolve) is not reviewed again
+        old = [n for n in names if n + "_v2" in MESH_INFO and not args.meshes]
+        if old:
+            names = [n for n in names if n not in old]
+            meta["notes"].append("meshes superseded by a _v2 revision (not reviewed): " + ", ".join(old))
         timings["meshes"] = check_meshes(names)
         meta["meshes"] = f"{len(names)} glb models, every piece and closed shell"
         print(f"visual-qa: meshes  {len(names)} models in {timings['meshes']:.1f} s")

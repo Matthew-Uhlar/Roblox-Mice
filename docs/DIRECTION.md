@@ -1,6 +1,6 @@
 # Project direction (lead, 2026-11-24)
 
-Every iteration plan is checked against this page. Sources: the original brainstorm (`docs/brainstorm-2026-06.md`), the Zombie World series notes from the creator's website (`docs/research/zombie-world.md`), the owner's Liberty save (`docs/research/zwl-save-model.md`), and the owner's instructions. The gameplay video (https://youtu.be/eetAIASZnx4) is still to be watched: it needs a Gemini API key from the owner; notes go to `docs/research/zwl-video-notes.md`.
+Every iteration plan is checked against this page. Sources: the original brainstorm (`docs/brainstorm-2026-06.md`), the Zombie World series notes from the creator's website (`docs/research/zombie-world.md`), the owner's Liberty save (`docs/research/zwl-save-model.md`), and the owner's instructions. The gameplay video (https://youtu.be/eetAIASZnx4) is watched for 0:00–10:00 via the owner's Game From Video connector (2 segments a month on the free plan); notes and the gap review are in `docs/research/zwl-video-notes.md`.
 
 ## The game in one line
 A Zombie World Liberty–style wave survival with elephants vs mice, played on larger maps with extra objectives and squad PvP, carrying the original outline's run structure (route choices, bosses, double or nothing).
@@ -17,6 +17,7 @@ A Zombie World Liberty–style wave survival with elephants vs mice, played on l
 - **Graphics:** meshes for everything (procedural mesh kit, `scripts/make-meshes.py`), better materials, effects and maps.
 - **Animation:** smoother, more expressive rigs and ability animations for heroes, mice, bosses.
 - **Polish and QoL:** readability, feedback, game feel.
+- **Review every iteration (owner, 2026-12-06):** run `scripts/visual-qa.py` (clipping, floating, buried, animation poses) and the runtime emulator; fix findings before publishing.
 - **Publish** after QC and the full check; report to the owner.
 
 ## Watch-outs

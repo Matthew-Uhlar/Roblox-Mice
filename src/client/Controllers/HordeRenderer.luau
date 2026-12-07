@@ -415,6 +415,9 @@ local function meshSet(name: string, radius: number, parent: Instance?, bones: b
 	if not MeshModels or not meshesAllowed() then
 		return nil
 	end
+	if type(MeshModels.resolve) == "function" then
+		name = MeshModels.resolve(name) -- (Visual QA) a fixed "_v2" revision once uploaded
+	end
 	local template = Assets.template(name)
 	if not template then
 		return nil

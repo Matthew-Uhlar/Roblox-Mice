@@ -1444,5 +1444,17 @@
     "path": "../ui/ui_class_embertusk.png",
     "type": "Image",
     "description": "Trunkfall UI texture: ui_class_embertusk"
+  },
+  {
+    "name": "boss_zoomzola_v2",
+    "path": "meshes/boss_zoomzola_v2.glb",
+    "type": "Model",
+    "description": "Trunkfall boss mesh boss_zoomzola_v2 (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "mouse_crumb_slinger_v2",
+    "path": "meshes/mouse_crumb_slinger_v2.glb",
+    "type": "Model",
+    "description": "Trunkfall mouse mesh mouse_crumb_slinger_v2 (procedural, scripts/make-meshes.py)"
   }
 ]

@@ -301,9 +301,11 @@ LOOKS = {
 }
 
 
-def build_mouse(mid: str) -> Model:
+def build_mouse(mid: str, v2: bool = False) -> Model:
+    """v2 (Visual QA): the "<name>_v2" revision of a mesh whose geometry was
+    fixed after upload (a new asset name, so it uploads; the old one stays)."""
     L = LOOKS[mid]
-    m = Model("mouse_" + mid, BUDGET_MOUSE, radius=1.2)
+    m = Model("mouse_" + mid + ("_v2" if v2 else ""), BUDGET_MOUSE, radius=1.2)
     bx, by, bz = L["bs"]
     hx, hy, hz = L["hs"]
     hx, hy, hz = hx * 1.12, hy * 1.12, hz * 1.08  # chibi: a bit more head
@@ -381,7 +383,7 @@ def build_mouse(mid: str) -> Model:
     tail = m.group(PINK, min_tris=60)
     tail.add(tube(pts, list(np.linspace(0.14, 0.06, len(pts)))))
 
-    extras_mouse(m, mid, L, dict(bodyY=bodyY, headY=headY, headZ=headZ, ln=ln, hx=hx, hy=hy, hz=hz, bx=bx, by=by, bz=bz))
+    extras_mouse(m, mid, L, dict(bodyY=bodyY, headY=headY, headZ=headZ, ln=ln, hx=hx, hy=hy, hz=hz, bx=bx, by=by, bz=bz), v2=v2)
     # iter7 animation pieces = the MouseModels rig bones (Visuals/Rig "mouse")
     cutY = bodyY - by * 0.42  # legs: below the belly line
     for front in (-1, 1):
@@ -422,7 +424,7 @@ def build_mouse(mid: str) -> Model:
     return m
 
 
-def extras_mouse(m: Model, mid, L, F):
+def extras_mouse(m: Model, mid, L, F, v2=False):
     bodyY, headY, headZ, ln = F["bodyY"], F["headY"], F["headZ"], F["ln"]
     hx, hy, hz, bx, by, bz = F["hx"], F["hy"], F["hz"], F["bx"], F["by"], F["bz"]
     back = np.array([0, bodyY + by * 0.45, 0.25])
@@ -452,8 +454,11 @@ def extras_mouse(m: Model, mid, L, F):
             m.ball(rgb(240, 200, 110), back + [dx, 0.86 + 0.02 * i, 0.25 + dz], 0.06, subdiv=0, piece="body")
         # slingshot in the right paw, raised
         hand = np.array([0.62, bodyY + 0.15, -ln / 2 + 0.05])
+        if v2:
+            # Visual QA: held out to the side, clear of the big head
+            hand = np.array([0.98, bodyY + 0.1, -ln / 2 - 0.05])
         wood = m.group(WOOD, min_tris=80, piece="weapon")
-        top = hand + [0, 0.55, -0.1]
+        top = hand + ([0.12, 0.55, -0.1] if v2 else [0, 0.55, -0.1])
         wood.add(capsule(hand - [0, 0.1, 0], top, 0.065))
         wood.add(tube([top, top + [0.2, 0.18, 0], top + [0.24, 0.42, 0]], [0.06, 0.055, 0.05]), k=0.04)
         wood.add(tube([top, top + [-0.2, 0.18, 0], top + [-0.24, 0.42, 0]], [0.06, 0.055, 0.05]), k=0.04)
@@ -502,6 +507,8 @@ def extras_mouse(m: Model, mid, L, F):
 
 for _mid in LOOKS:
     REGISTRY["mouse_" + _mid] = ((lambda mid: (lambda: build_mouse(mid)))(_mid), BUDGET_MOUSE, "mouse")
+# Visual QA: crumb slinger's slingshot out of its head, as a new asset name (re-upload)
+REGISTRY["mouse_crumb_slinger_v2"] = (lambda: build_mouse("crumb_slinger", v2=True), BUDGET_MOUSE, "mouse")
 
 
 # bosses ---------------------------------------------------------------------
@@ -1385,8 +1392,8 @@ def b_void_cat():
 
 
 @boss("zoomzola")
-def b_zoomzola():
-    m = Model("boss_zoomzola", BUDGET_BOSS, radius=1.0)
+def b_zoomzola(v2: bool = False):
+    m = Model("boss_zoomzola" + ("_v2" if v2 else ""), BUDGET_BOSS, radius=1.0)
     cheese = rgb(230, 235, 245)
     rind = rgb(205, 200, 170)
     vein = rgb(90, 120, 170)
@@ -1433,6 +1440,9 @@ def b_zoomzola():
     for s, ph in ((-1, 1), (1, -1)):
         hip = np.array([s * 0.28, 0.65, 0.0])
         foot = np.array([s * 0.3, 0.17, ph * 0.3])
+        if v2:
+            # Visual QA: the legs run beside the wheel, not up inside it
+            hip, foot = np.array([s * 0.66, 0.65, 0.0]), np.array([s * 0.66, 0.17, ph * 0.3])
         legs.add(capsule(hip, foot + [0, 0.1, 0], 0.07))
         shoe.add(ell(foot + [0, 0.06, -0.08], (0.15, 0.12, 0.26)))
         sole.add(ell(foot + [0, -0.03, -0.08], (0.16, 0.05, 0.27)))
@@ -1446,12 +1456,18 @@ def b_zoomzola():
         cl.add(sphere(p, r_), k=0.12)
     # iter7 pieces: the wheel rolls about X, the sneakers sprint
     for s in (-1, 1):
-        m.piece("legFL" if s < 0 else "legFR", box((min(s * 0.05, s * 0.8), -1, -0.8), (max(s * 0.05, s * 0.8), 0.75, 0.8)), joint=(s * 0.28, 0.65, 0.0),
+        hx_ = 0.66 if v2 else 0.28
+        m.piece("legFL" if s < 0 else "legFR", box((min(s * 0.05, s * 1.0), -1, -0.8), (max(s * 0.05, s * 1.0), 0.75, 0.8)) if v2
+                else box((min(s * 0.05, s * 0.8), -1, -0.8), (max(s * 0.05, s * 0.8), 0.75, 0.8)), joint=(s * hx_, 0.65, 0.0),
                 colors=[rgb(245, 220, 180), rgb(240, 60, 60), WHITE], anim=anim("swing", 0.9, 10.0, 0 if s > 0 else math.pi))
     m.piece("wheel", sphere(wc, 1.3), joint=wc, rot=[0, 0, 90], colors=[cheese, rind, vein], anim=anim("spin", -6.0, 1))
     # iteration 9: blink lids + angry / happy brows (client Visuals/Face)
     face_kit(m, cheese, brow=vein)
     return m
+
+
+# Visual QA: zoomzola's legs out of the wheel, as a new asset name (re-upload)
+model("boss_zoomzola_v2", BUDGET_BOSS, "boss")(lambda: b_zoomzola(v2=True))
 
 
 # champions ------------------------------------------------------------------

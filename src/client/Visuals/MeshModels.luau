@@ -168,6 +168,18 @@ function MeshModels.template(name: string): Instance?
 	return nil
 end
 
+-- (Visual QA) a mesh whose geometry was fixed after upload ships as a new
+-- asset "<name>_v2" (scripts/make-meshes.py; the old name stays in the
+-- manifest). Use the revision once its rig is known and its template has
+-- loaded (uploaded), else the original: template and MeshData always match.
+function MeshModels.resolve(name: string): string
+	local v2 = name .. "_v2"
+	if data()[v2] ~= nil and MeshModels.template(v2) ~= nil then
+		return v2
+	end
+	return name
+end
+
 local function pieceName(n: string, want: { [string]: boolean }): string?
 	if want[n] then
 		return n
