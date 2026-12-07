@@ -464,7 +464,10 @@ local function fillCell(key: number, ix: number, iz: number, moves: { BasePart }
 	if not items then
 		items = {}
 		for _, it in GroundScatter.itemsAt(theme, seed, ix, iz) do
-			if not blocked(it.x, it.z) then
+			-- (Visual QA) not across a plateau cliff edge
+			local cliff = ArenaHeight ~= nil
+				and ArenaHeight.onStep(it.x, it.z, math.max(it.size.X, it.size.Z) * 0.5 + 0.2)
+			if not blocked(it.x, it.z) and not cliff then
 				table.insert(items, it)
 			end
 		end

@@ -328,7 +328,9 @@ function GroundMeshes.step(dt: number, focus: Vector3)
 		if not items then
 			items = {}
 			for _, it in GroundMeshes.itemsAt(theme, seed, o[2], o[3]) do
-				if not blocked(it.x, it.z) then
+				-- (Visual QA) not across a plateau cliff edge
+				local cliff = ArenaHeight ~= nil and ArenaHeight.onStep(it.x, it.z, 1.5 * it.scale)
+				if not blocked(it.x, it.z) and not cliff then
 					table.insert(items, it)
 				end
 			end

@@ -87,13 +87,13 @@ end
 BossAnim.BOSS = {
 	giant_tree = {
 		slam = { armL = e("z", 1.1, -1.4), armR = e("z", -1.1, 1.4), extra = e("x", -0.2, 0.25) },
-		charge = { armL = e("x", 0.6, -1.0), armR = e("x", 0.6, -1.0), extra = e("x", 0.2, -0.3) },
+		charge = { armL = e("x", 0.6, -1.0), armR = e("x", 0.6, -1.0), extra = e("x", -0.15, 0.2) },
 		volley = { armR = e("x", 1.2, -1.5), extra = e("y", 0.3, -0.5) },
 		summon = { armL = e("z", 1.3, 0.2), armR = e("z", -1.3, -0.2), extra = e("y", 0.4, 0.8) },
 	},
 	froggus = {
-		hop = { legFL = e("x", -0.6, 0.8), legFR = e("x", -0.6, 0.8), crown = e("x", 0.3, -0.4) },
-		charge = { legFL = e("x", -0.4, 0.6), legFR = e("x", -0.4, 0.6), crown = e("z", 0.2, -0.3) },
+		hop = { legFL = e("x", -0.2, 0.8), legFR = e("x", -0.2, 0.8), crown = e("x", 0.3, -0.4) },
+		charge = { legFL = e("x", -0.25, 0.6), legFR = e("x", -0.25, 0.6), crown = e("z", 0.2, -0.3) },
 		breath = { crown = e("x", 0.4, -0.2), legFL = e("x", -0.2, 0.1), legFR = e("x", -0.2, 0.1) },
 		volley = { crown = e("x", 0.3, -0.4), legFL = e("x", -0.3, 0.2), legFR = e("x", -0.3, 0.2) },
 		summon = { legFL = e("z", 0.5, -0.3), legFR = e("z", -0.5, 0.3), crown = e("y", 0.8, 1.6) },
@@ -126,17 +126,17 @@ BossAnim.BOSS = {
 	},
 	spider_machine = {
 		slam = {
-			legFL = e("x", 0.8, -0.6),
-			legFR = e("x", 0.8, -0.6),
-			leg2L = e("x", 0.4, -0.3),
-			leg2R = e("x", 0.4, -0.3),
+			legFL = e("x", 0.8, 0),
+			legFR = e("x", 0.8, 0),
+			leg2L = e("x", 0.4, -0.15),
+			leg2R = e("x", 0.4, -0.15),
 		},
-		volley = { legFL = e("x", 0.5, -0.4), legFR = e("x", 0.5, -0.4), eye = e("x", 0.2, -0.3) },
+		volley = { legFL = e("x", 0.5, 0), legFR = e("x", 0.5, 0), eye = e("x", 0.2, -0.3) },
 		summon = {
-			leg3L = e("z", 0.4, -0.3),
-			leg3R = e("z", -0.4, 0.3),
-			legBL = e("z", 0.4, -0.3),
-			legBR = e("z", -0.4, 0.3),
+			leg3L = e("z", -0.4, 0),
+			leg3R = e("z", 0.4, 0),
+			legBL = e("z", -0.4, 0),
+			legBR = e("z", 0.4, 0),
 		},
 		spin = {
 			legFL = e("y", 0.3, -0.5),
@@ -145,8 +145,8 @@ BossAnim.BOSS = {
 			legBR = e("y", -0.3, 0.5),
 		},
 		charge = {
-			legFL = e("x", 0.6, -0.8),
-			legFR = e("x", 0.6, -0.8),
+			legFL = e("x", 0.6, 0),
+			legFR = e("x", 0.6, 0),
 			legBL = e("x", -0.4, 0.5),
 			legBR = e("x", -0.4, 0.5),
 		},
@@ -155,7 +155,7 @@ BossAnim.BOSS = {
 		slam = { armL = e("x", 1.5, -1.8), armR = e("x", 1.5, -1.8) },
 		charge = { armL = e("x", -0.5, 1.0), armR = e("x", -0.5, 1.0) },
 		volley = { armR = e("x", 1.4, -1.9), armL = e("x", 0.2, -0.3) },
-		summon = { armL = e("z", 1.0, -0.6), armR = e("z", -1.0, 0.6) },
+		summon = { armL = e("z", 0.8, -0.6), armR = e("z", -0.8, 0.6) },
 	},
 	paper_dinosaur = {
 		charge = { tail = e("y", 0.4, -0.6), legFL = e("x", -0.3, 0.5), legFR = e("x", -0.3, 0.5) },
@@ -188,9 +188,9 @@ BossAnim.BOSS = {
 	},
 	zoomzola = {
 		spin = { wheel = e("y", 4.0, 8.0), legFL = e("x", 0.5, -0.5), legFR = e("x", 0.5, -0.5) },
-		charge = { wheel = e("y", 6.0, 10.0), legFL = e("x", 0.7, -0.8), legFR = e("x", 0.7, -0.8) },
-		volley = { wheel = e("y", 3.0, 6.0), legFL = e("x", 0.3, -0.4), legFR = e("x", 0.3, -0.4) },
-		slam = { wheel = e("y", 2.0, 5.0), legFL = e("x", 0.8, -1.0), legFR = e("x", 0.8, -1.0) },
+		charge = { wheel = e("y", 6.0, 10.0), legFL = e("x", 0.7, -0.35), legFR = e("x", 0.7, -0.35) },
+		volley = { wheel = e("y", 3.0, 6.0), legFL = e("x", 0.3, -0.25), legFR = e("x", 0.3, -0.25) },
+		slam = { wheel = e("y", 2.0, 5.0), legFL = e("x", 0.8, -0.6), legFR = e("x", 0.8, -0.6) },
 	},
 } :: { [string]: { [string]: { [string]: Entry } } }
 

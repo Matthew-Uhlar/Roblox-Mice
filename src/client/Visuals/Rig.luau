@@ -375,10 +375,10 @@ Rig.BOSS_TELE = {
 		earR = { axis = "z", wind = -0.4, strike = 0.2 },
 	},
 	spider_machine = {
-		legFL = { axis = "x", wind = 0.6, strike = -0.4 },
-		legFR = { axis = "x", wind = 0.6, strike = -0.4 },
-		leg2L = { axis = "x", wind = 0.3, strike = -0.2 },
-		leg2R = { axis = "x", wind = 0.3, strike = -0.2 },
+		legFL = { axis = "x", wind = 0.6, strike = 0 },
+		legFR = { axis = "x", wind = 0.6, strike = 0 },
+		leg2L = { axis = "x", wind = 0.3, strike = 0 },
+		leg2R = { axis = "x", wind = 0.3, strike = 0 },
 	},
 	green_gorilla = {
 		armL = { axis = "x", wind = 1.3, strike = -1.6 },
@@ -560,12 +560,19 @@ local function variantPose(v: string, st: State, k: number): (number, number, nu
 	return x, y, z, rx, ry, rz
 end
 
+Rig.FLINCH_REACH = 2.5 -- hit flinch: leg reach (per k) the lean pivots on
+Rig.BOSS_REACH = 1.6 -- boss footprint half-extent (legs included) per rootPose k (k = 0.8 * radius)
+
 function Rig.rootPose(style: string, st: State, k: number): CFrame
 	local x, y, z, rx, rz = 0, 0, 0, 0, 0
 	local ry = 0
 	local variant = st.variant
 	if variant and style == "boss" and (st.windup > 0 or st.strike > 0) then
 		local vx, vy, vz, vrx, vry, vrz = variantPose(variant, st, k)
+		-- (Visual QA) the root is the boss's ground point: never below it, and a
+		-- pitch / roll lifts by how far it would drive the footprint's edge
+		-- (~BOSS_REACH * k from the centre) into the floor
+		vy = math.max(vy, 0) + Rig.BOSS_REACH * k * (math.abs(math.sin(vrx)) + math.abs(math.sin(vrz)))
 		x, y, z, rx, ry, rz = vx, vy, vz, vrx, vry, vrz
 	end
 	if st.lunge > 0 then
@@ -586,6 +593,9 @@ function Rig.rootPose(style: string, st: State, k: number): CFrame
 		z -= hz * c * 0.22 * k
 		rx -= hz * c * 0.18
 		rz += hx * c * 0.18
+		-- (Visual QA) the lean pivots on the feet: lift by how far it (and the
+		-- body lean in the pose) would push the far legs into the floor
+		y += c * 0.18 * (math.abs(hx) + math.abs(hz)) * Rig.FLINCH_REACH * k
 	end
 	if st.strike > 0 and not (variant and style == "boss") then
 		local c = punch(st.strike, 0.3)
@@ -919,9 +929,9 @@ local function poseElephant(st: State, D: { CFrame }, k: number, detail: number)
 	local steady = 1 - math.max(snipeAim, cAim, cReach) * 0.85 -- aiming / channeling: no idle sway
 	sway *= steady
 	local raise = shoot * 1.1
-		+ c * 0.9
+		+ c * 0.75
 		+ thrust * 0.5
-		+ mortar * 0.6
+		+ mortar * 0.3
 		+ cReach * 0.8
 		- cTap * 0.9
 		+ cKick * 0.5
@@ -929,7 +939,7 @@ local function poseElephant(st: State, D: { CFrame }, k: number, detail: number)
 	D[TR1] = ANG(raise * 0.45 - down * 0.3, sway + swipe + lash, 0)
 	D[TR2] = ANG(raise * 0.4 - down * 0.2 + cReach * 0.1, sway * 0.6 + swipe * 0.5 + lash * 0.7, 0)
 	D[TR3] =
-		ANG(raise * 0.5 + shoot * 0.4 - cTap * 0.4 + sin(t * 5) * 0.08 * cReach, sway * 0.4 + lash * 0.5, 0)
+		ANG(raise * 0.4 - shoot * 0.3 - cTap * 0.4 + sin(t * 5) * 0.08 * cReach, sway * 0.4 + lash * 0.5, 0)
 	D[TAIL] = ANG(-cCrouch * 0.5, sin(t * 3) * 0.4 * (1 - cCrouch * 0.7), sin(t * 2.1) * 0.2)
 end
 

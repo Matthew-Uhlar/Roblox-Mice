@@ -1427,6 +1427,13 @@ function ArenaBuilder.build(
 		if Regions.riverDistance(plan, x, z) < r + 7 then
 			return false -- keep the river (and its banks) walkable
 		end
+		-- (Visual QA) obstacles, set-pieces and signatures are built at Y = 0: keep
+		-- them off plateaus and their ramps (they would sink into the terrain)
+		for _, p in ArenaBuilder.plateaus do
+			if (x - p.x) ^ 2 + (z - p.z) ^ 2 < (p.r + Biomes.RAMP_LEN + r + 1) ^ 2 then
+				return false
+			end
+		end
 		return true
 	end
 	local detailParts = 0
@@ -1930,6 +1937,17 @@ function ArenaBuilder.buildPortal(x: number, z: number, color: Color3?): Model
 		lightEmission = 0.8,
 		orientation = Enum.ParticleOrientation.VelocityPerpendicular,
 	}))
+	-- (Visual QA) the gate stands on the ground where it opens (a plateau / ramp
+	-- top), not at Y = 0 under it
+	local gy = ArenaBuilder.heightAt(x, z)
+	if gy ~= 0 then
+		local lift = V3(0, gy, 0)
+		for _, d in m:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.CFrame = d.CFrame + lift
+			end
+		end
+	end
 	m.Parent = portalParent()
 	return m
 end

@@ -81,6 +81,22 @@ function ArenaHeight.at(x: number, z: number): number
 	return best
 end
 
+-- (Visual QA) true when a footprint of radius r at (x, z) straddles a plateau
+-- cliff (its centre and rim samples differ by more than a stud): flat ground
+-- decor there would sink into the cliff or hang over it.
+function ArenaHeight.onStep(x: number, z: number, r: number): boolean
+	refresh()
+	if #list == 0 then
+		return false
+	end
+	local lo, hi = math.huge, -math.huge
+	for _, o in { { 0, 0 }, { r, 0 }, { -r, 0 }, { 0, r }, { 0, -r } } do
+		local h = ArenaHeight.at(x + o[1], z + o[2])
+		lo, hi = math.min(lo, h), math.max(hi, h)
+	end
+	return hi - lo > 1
+end
+
 function ArenaHeight.hasAny(): boolean
 	refresh()
 	return #list > 0
