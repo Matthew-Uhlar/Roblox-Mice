@@ -133,10 +133,10 @@ BossAnim.BOSS = {
 		},
 		volley = { legFL = e("x", 0.5, 0), legFR = e("x", 0.5, 0), eye = e("x", 0.2, -0.3) },
 		summon = {
-			leg3L = e("z", -0.4, 0),
-			leg3R = e("z", 0.4, 0),
-			legBL = e("z", -0.4, 0),
-			legBR = e("z", 0.4, 0),
+			leg3L = e("z", -0.4, -0.1),
+			leg3R = e("z", 0.4, 0.1),
+			legBL = e("z", -0.4, -0.1),
+			legBR = e("z", 0.4, 0.1),
 		},
 		spin = {
 			legFL = e("y", 0.3, -0.5),

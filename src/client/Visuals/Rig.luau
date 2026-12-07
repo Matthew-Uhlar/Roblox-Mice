@@ -375,10 +375,11 @@ Rig.BOSS_TELE = {
 		earR = { axis = "z", wind = -0.4, strike = 0.2 },
 	},
 	spider_machine = {
-		legFL = { axis = "x", wind = 0.6, strike = 0 },
-		legFR = { axis = "x", wind = 0.6, strike = 0 },
-		leg2L = { axis = "x", wind = 0.3, strike = 0 },
-		leg2R = { axis = "x", wind = 0.3, strike = 0 },
+		-- (Visual QA) the strike kicks the legs up: a downward kick sank them into the floor
+		legFL = { axis = "x", wind = 0.6, strike = 0.15 },
+		legFR = { axis = "x", wind = 0.6, strike = 0.15 },
+		leg2L = { axis = "x", wind = 0.3, strike = 0.1 },
+		leg2R = { axis = "x", wind = 0.3, strike = 0.1 },
 	},
 	green_gorilla = {
 		armL = { axis = "x", wind = 1.3, strike = -1.6 },
