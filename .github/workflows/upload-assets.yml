@@ -56,12 +56,12 @@ jobs:
         # that succeeded must be committed or the next run would upload them twice.
         if: ${{ !cancelled() && steps.config.outcome == 'success' && steps.upload.outcome != 'skipped' && !inputs.dry_run }}
         run: |
-          if git diff --quiet -- src/shared/Config/AssetIds.luau; then
+          if git diff --quiet -- src/shared/Config/AssetIds.luau && [ -z "$(git status --porcelain -- assets/models/uploaded-hashes.json)" ]; then
             echo "AssetIds.luau unchanged"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/shared/Config/AssetIds.luau
+          git add src/shared/Config/AssetIds.luau assets/models/uploaded-hashes.json
           git commit -m "Update Roblox asset ids"
           for i in 1 2 3; do
             git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0

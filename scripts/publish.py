@@ -32,6 +32,7 @@ Environment (GitHub secret / variables; never commit or print them):
 `products` and `smoke` need `lune` on PATH (scripts/install-tools.sh).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -48,6 +49,7 @@ API = "https://apis.roblox.com"
 CONFIG_DIR = os.path.join(ROOT, "src", "shared", "Config")
 PRODUCT_IDS = os.path.join(CONFIG_DIR, "ProductIds.luau")
 ASSET_IDS = os.path.join(CONFIG_DIR, "AssetIds.luau")
+ASSET_HASHES = os.path.join(ROOT, "assets", "models", "uploaded-hashes.json")
 ASSET_MANIFEST = os.path.join(ROOT, "assets", "models", "manifest.json")
 SMOKE_SCRIPT = os.path.join(ROOT, "scripts", "smoke.luau")
 MAIN_SCRIPT = os.path.join(ROOT, "src", "server", "Main.server.luau")
@@ -654,13 +656,74 @@ def wait_operation(op, seconds=300):
     return op.get("response") or {}
 
 
+def file_hash(path):
+    return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+
+def read_hashes():
+    if not os.path.exists(ASSET_HASHES):
+        return {}
+    return json.load(open(ASSET_HASHES, encoding="utf-8"))
+
+
+def write_hashes(hashes):
+    with open(ASSET_HASHES, "w", encoding="utf-8") as fh:
+        json.dump(dict(sorted(hashes.items())), fh, indent=1)
+        fh.write("\n")
+
+
+def update_changed(entries, have, dry):
+    """Model assets whose file changed since their upload get a new version of the
+    SAME asset id (PATCH), so the game keeps its ids and LoadAsset serves the new
+    version. Assets with no recorded hash are recorded as they are now."""
+    hashes = read_hashes()
+    changed = []
+    for e in entries:
+        aid = have.get(e["name"])
+        if not aid:
+            continue
+        h = file_hash(e["file"])
+        old = hashes.get(e["name"])
+        if old is None:
+            hashes[e["name"]] = h
+        elif old != h and e["type"] == "Model":
+            changed.append((e, aid, h))
+    print(f"{len(changed)} uploaded models changed since their upload")
+    if dry:
+        for e, aid, _ in changed:
+            print(f"  would update {e['name']!r} ({aid}) from {os.path.relpath(e['file'], ROOT)}")
+        return []
+    write_hashes(hashes)
+    failed = []
+    for e, aid, h in changed:
+        body, ctype = multipart(
+            {"request": (json.dumps({"assetId": str(aid)}), "application/json")},
+            [("fileContent", os.path.basename(e["file"]), e["contentType"], open(e["file"], "rb").read())],
+        )
+        try:
+            op = request("PATCH", f"/assets/v1/assets/{aid}", body, ctype)
+            wait_operation(op)
+        except (ApiError, RuntimeError) as err:
+            print(f"✗ update {e['name']}: {err}")
+            failed.append(e["name"])
+            continue
+        hashes[e["name"]] = h
+        write_hashes(hashes)
+        print(f"~ {e['name']}: new version of {aid}")
+        time.sleep(0.5)
+    return failed
+
+
 def cmd_assets(dry):
     entries = load_manifest()
     have = read_asset_ids()
     write_asset_ids(have)
+    upd_failed = update_changed(entries, have, dry)
     todo = [e for e in entries if not have.get(e["name"])]
     print(f"{len(entries)} assets in the manifest, {len(entries) - len(todo)} already uploaded, {len(todo)} to upload")
     if not todo:
+        if upd_failed:
+            fail(f"{len(upd_failed)} updates failed: {', '.join(upd_failed)}")
         return
     for e in todo:
         size = os.path.getsize(e["file"])
@@ -698,10 +761,14 @@ def cmd_assets(dry):
             continue
         have[e["name"]] = int(asset_id)
         write_asset_ids(have)  # keep progress so a re-run never uploads it twice
+        hashes = read_hashes()
+        hashes[e["name"]] = file_hash(e["file"])
+        write_hashes(hashes)
         print(f"+ {e['name']}: {e['type']} -> {asset_id} {state}".rstrip())
         time.sleep(0.5)
+    failed += upd_failed
     if failed:
-        fail(f"{len(failed)} uploads failed: {', '.join(failed)}")
+        fail(f"{len(failed)} uploads/updates failed: {', '.join(failed)}")
 
 
 # ---------------------------------------------------------------- main
