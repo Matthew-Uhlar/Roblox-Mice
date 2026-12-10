@@ -144,6 +144,8 @@ Nothing has run inside Roblox Studio yet. The real `src/server` and `src/client`
 
 ## 6. Log (newest first)
 
+- 2026-12-10: Iteration 11 built + QC-fixed: ability upgrade ranks (Config/AbilityRanks, 2 tracks x 6 levels, 10-7,500 rinds, BuyRank id ar<slot><a|b>), bundles (Config/Bundles, players only), rank titles (Config/RankTitles), Best Solo on the HUD from the ladder record; graphics: Herd Suit skin accessories, rank flourish (Util/RankFx, `rk` on the ability Fx), meshkit cull_hidden (~7,150 tris), crystal rind drops (vfx_rind, Util/RindDrop), visual QA 0 findings; HUD header in the top-bar band (owner request).
+
 - 2026-12-10: Iteration 10 published (run 48442212621). Mesh winding fix (all meshes were inside-out) shipped as in-place asset versions; make-meshes and visual-qa now fail on inside-out meshes; lm_wedge rebuilt on a coarser grid (decimator stall). Owner batch: camera settings (40-70 deg, 70-140%), MobileScale x0.88 on phones (PC byte-identical), toasts top-right, objective arrow/edge pin, Melt wall (ForceField, ground line, next-circle dashes, red vignette within 14 studs), Guide panel, lobby showcase two rows.
 
 - 2026-12-02: Iteration 9 published (run 46944748215, smoke test passed; 9 new assets uploaded). QC fixes: cloak hides trails/lights/particles/sprint dust, pickup/formation Fx no longer leak cloaked heroes, heist surge caps; cloak secrecy limits and the 1 s formation PvP window recorded in decisions.md.

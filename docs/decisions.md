@@ -8,3 +8,9 @@ Roblox replicates every character's position to every client, so an exploiter ca
 
 ## 2026-12-02: Herd Formation breaks on the 1 s tick after PvP, not instantly (iteration 9 QC)
 Hero-vs-hero damage breaks both heroes' formations at the next 1 s formation tick, so crossfire (+5% crit) and drill (+6% attack speed) can apply for up to 1 s of a PvP exchange. An instant break was tried; it pushed the noisy ladder guards (eliminations, Medium clears) below their thresholds, and the bonuses are small. Revisit if PvP data shows formation squads winning openers.
+
+## 2026-12-10: Bundles are for player heroes only, with economy-only downsides (iteration 11)
+When rival bots could pick up bundles, Medium clears fell from 78% to 64%, and removing the combat downsides only brought it back to 69%. Bots therefore never get bundles, and every downside is economy-only (rinds, whey, XP or pickup range). Bots still buy ability ranks.
+
+## 2026-12-10: Ability ranks in PvP (iteration 11)
+Ability-rank damage against heroes is capped at +15% (every delayed hit, shield bursts included, carries the cast's cap), and aftershocks never touch heroes: no damage, no cloak reveal, no chain or mark targeting.
