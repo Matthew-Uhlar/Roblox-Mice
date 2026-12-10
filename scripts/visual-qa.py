@@ -303,6 +303,14 @@ def check_meshes(names):
         if not pieces:
             continue
         allV = np.concatenate([p[0] for p in pieces.values()])
+        # inside-out winding (Roblox culls back faces, so the mesh looks inverted)
+        vol = 0.0
+        for V, F, _, _ in pieces.values():
+            a, b, c = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+            vol += float((a * np.cross(b, c)).sum()) / 6
+        if vol <= 0:
+            finding("meshes", name, "all pieces", "wound inside-out (outer faces culled)", 1.0, 0.5,
+                    f"signed volume {vol:.2f}")
         diag = float(np.linalg.norm(allV.max(0) - allV.min(0)))
         tol = TH["depth_rel"] * diag
         comps = []  # (piece, cond, Geo)

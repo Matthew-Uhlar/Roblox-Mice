@@ -407,13 +407,15 @@ class Model:
             return None
         verts, faces, _, _ = marching_cubes(field, 0.0, spacing=(st, st, st), allow_degenerate=False)
         verts = verts + lo
-        # skimage winds faces so normals follow the gradient's descent; flip so
-        # they point outward (increasing distance)
-        faces = faces[:, ::-1]
         m = trimesh.Trimesh(verts, faces, process=True)
         m.merge_vertices()
         if len(m.faces) < 4:
             return None
+        # Winding must be counter-clockwise seen from outside (glTF front faces):
+        # the old fixed flip produced inside-out meshes (Roblox culled the outer
+        # faces). Orient by signed volume instead of assuming skimage's convention.
+        if m.volume < 0:
+            m.invert()
         trimesh.smoothing.filter_taubin(m, lamb=0.5, nu=-0.53, iterations=6)
         return m
 

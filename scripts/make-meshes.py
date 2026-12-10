@@ -2808,6 +2808,11 @@ def main():
         b = m.build()
         if b.tris > budget:
             raise SystemExit(f"{n}: {b.tris} triangles is over the budget {budget}")
+        # glTF front faces are counter-clockwise from outside: a closed mesh wound
+        # inside-out has negative signed volume and Roblox culls its outer faces
+        a, bb, cc = b.V[b.F[:, 0]], b.V[b.F[:, 1]], b.V[b.F[:, 2]]
+        if float((a * np.cross(bb, cc)).sum()) / 6 <= 0:
+            raise SystemExit(f"{n}: mesh is wound inside-out (signed volume <= 0)")
         path = os.path.join(args.out, n + ".glb")
         extras = {"Radius": m.radius} if m.radius else {}
         nbytes = b.write_glb(path, args.color_mode, extras)
