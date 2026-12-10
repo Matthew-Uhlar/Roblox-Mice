@@ -207,6 +207,12 @@ local MODULES: { { name: string, path: () -> Instance? } } = {
 		end,
 	},
 	{
+		name = "GuideUI", -- in-game Guide (lobby "?" / in-run "?" / F1)
+		path = function()
+			return UI:FindFirstChild("GuideUI")
+		end,
+	},
+	{
 		name = "MeterUI",
 		path = function()
 			return UI:FindFirstChild("MeterUI")

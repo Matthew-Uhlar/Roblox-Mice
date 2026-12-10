@@ -537,7 +537,8 @@ function LobbyUI.init()
 	-- 1034 design px. The bar is 1040 wide; a UIScale shrinks it if the root is
 	-- ever narrower (only below Layout.MIN_SCALE), so READY never leaves the screen.
 	-- phones: wider bar so every control (incl. the v5 look toggle) fits at the touch size
-	local BAR_W = if Theme.dense() then 1040 else 1120
+	-- + one touch-size slot for the Guide "?" button
+	local BAR_W = (if Theme.dense() then 1040 else 1120) + Theme.TOUCH + 10
 	local touch = Theme.TOUCH
 	-- iteration 4: ONE clean dock (Theme.dock) instead of a frame with a
 	-- mirrored wood strip behind it; the buttons sit on its inner frame.
@@ -644,6 +645,20 @@ function LobbyUI.init()
 		end
 	end)
 	Theme.tooltip(settingsButton, "Settings: effects and decor detail.")
+	-- in-game Guide (UI/GuideUI): how the game works
+	local guideButton = Theme.pill("?", C.creamDark, {
+		Name = "GuideButton",
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(touch, touch),
+		TextSize = 22,
+		Parent = bar,
+	}, function()
+		local ok, GuideUI = pcall(require, script.Parent:FindFirstChild("GuideUI") :: any)
+		if ok and type(GuideUI) == "table" and GuideUI.toggle then
+			GuideUI.toggle()
+		end
+	end)
+	Theme.tooltip(guideButton, "Guide: how the game works, controls, currencies and more.")
 	-- v5: hero look toggle, 🐘 Herd Suit (default) or 🙂 your own avatar. Saved
 	-- with SetSetting(LOOK_KEY, true = my avatar); the server allowlists the key.
 	local lookButton = Theme.pill("🐘", C.creamDark, {
