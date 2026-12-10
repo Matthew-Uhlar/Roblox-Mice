@@ -146,6 +146,11 @@ function HudUI.init()
 		Parent = status,
 	})
 	Theme.textStroke(C.shade, 1).Parent = classLine
+	-- iteration 11 (team Gameplay): the class and the run rank title (Config/RankTitles)
+	local classBase, rankTitle = "", ""
+	local function renderClassLine()
+		classLine.Text = if rankTitle ~= "" then classBase .. " · " .. rankTitle else classBase
+	end
 	local hpBar = Theme.bar({
 		Position = UDim2.fromOffset(Z.barX, Z.hpY),
 		Size = UDim2.fromOffset(Z.barW, Z.hpH),
@@ -233,9 +238,57 @@ function HudUI.init()
 	------------------------------------------------------------------
 	-- Squad panel (under the status card): your 2 mates (v1: the party)
 	------------------------------------------------------------------
+	-- iteration 11 (team Gameplay): one line under the status card: Best Solo for this
+	-- tier (LadderModel.bestSoloLine) and the held bundles (Config/Bundles icons)
+	local INFO_H = if dense then 15 else 18
+	local infoLine = Theme.label({
+		Name = "RunInfo",
+		Position = UDim2.fromOffset(Z.margin + 2, Z.headerY + 2 + Z.statusH + 2),
+		Size = UDim2.fromOffset(Z.statusW, INFO_H),
+		TextSize = if dense then T.micro else 13,
+		TextColor3 = C.cream,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextWrapped = false,
+		Text = "",
+		Parent = root,
+	})
+	Theme.textStroke(C.shade, 1).Parent = infoLine
+	local infoTip = ""
+	Theme.tooltip(infoLine, function()
+		return infoTip
+	end)
+	local function renderInfo()
+		local match = State.get("match")
+		local tier = if type(match) == "table" then match.tier else nil
+		local line = LadderModel.bestSoloLine(Defs.module("Difficulty"), State.get("profile"), tier)
+		local tips = { line }
+		local wallet = State.get("wallet")
+		local held = if type(wallet) == "table" and type(wallet.bundles) == "table"
+			then wallet.bundles
+			else {}
+		local B = Defs.module("Bundles")
+		if #held > 0 and type(B) == "table" and type(B.get) == "function" then
+			local icons = ""
+			for _, id in held do
+				local d = B.get(id)
+				if d then
+					icons ..= d.icon
+					table.insert(tips, string.format("%s %s: %s", d.icon, d.name, B.text(id)))
+				end
+			end
+			line ..= "  ·  " .. icons
+		end
+		infoLine.Text = line
+		infoTip = table.concat(tips, "\n")
+	end
+	for _, key in { "match", "profile", "wallet" } do
+		table.insert(unsubs, State.subscribe(key, renderInfo, key == "wallet"))
+	end
+
 	local squadPanel = Theme.card({
 		Name = "Squad",
-		Position = UDim2.fromOffset(Z.margin, Z.headerY + 2 + Z.statusH + (if dense then 6 else 10)),
+		Position = UDim2.fromOffset(Z.margin, Z.headerY + 2 + Z.statusH + INFO_H + (if dense then 6 else 10)),
 		Size = UDim2.fromOffset(Z.squadW, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		Parent = root,
@@ -1003,7 +1056,8 @@ function HudUI.init()
 		end
 		local def = if classId then Defs.get("Classes", classId) else nil
 		if def and classId then
-			classLine.Text = string.upper(Defs.name(def, classId)) .. " · " .. tileNames[1]
+			classBase = string.upper(Defs.name(def, classId))
+			renderClassLine()
 		end
 		renderAbilityHint()
 	end
@@ -1064,6 +1118,14 @@ function HudUI.init()
 		xpBar.set(xp / toNext, xpCaption)
 		local level = tonumber(hud.level) or 1
 		levelText.Text = tostring(level)
+		local RT = Defs.module("RankTitles")
+		local title = if type(RT) == "table" and type(RT.forLevel) == "function"
+			then RT.forLevel(level)
+			else ""
+		if title ~= rankTitle then
+			rankTitle = title
+			renderClassLine()
+		end
 		if level > lastLevel and lastLevel > 0 then
 			Theme.popIn(levelBadge)
 		end
@@ -1223,6 +1285,10 @@ function HudUI.init()
 				if def then
 					showBanner("Discovered: " .. tostring(def.name) .. "!", defColor(def))
 				end
+			elseif t == "bundle" and tonumber(ev.id) == State.localUserId() then
+				-- iteration 11 (team Gameplay): our bundle pickup pops the info line
+				-- (the toast names it; the wallet update adds its icon)
+				Theme.popIn(infoLine)
 			end
 		end
 	end

@@ -50,6 +50,8 @@ local GemEffects = require("../Config/GemEffects")
 local AscensionNodes = require("../Config/AscensionNodes")
 local Talents = require("./Talents") -- (iteration 6, team Talents) keystones / ascension mechanics
 local Formation = require("../Config/Formation") -- (iteration 9, team Gameplay) Herd Formation
+local AbilityRanks = require("../Config/AbilityRanks") -- (iteration 11, team Gameplay)
+local Bundles = require("../Config/Bundles") -- (iteration 11, team Gameplay)
 
 type Rng = Rng.Rng
 type PlayerStats = Types.PlayerStats
@@ -1487,12 +1489,38 @@ function World.useAbility(
 	if t < slotReadyAt(p, k) then
 		return false
 	end
+	-- (iteration 11, team Gameplay) ability upgrade ranks: cast the ranked copy of the def
+	local rkA, rkB = 0, 0
+	local ar = p.runMods and p.runMods.abilityRanks
+	local lv = if type(ar) == "table" and type(a.id) == "string" then ar[a.id] else nil
+	if type(lv) == "table" then
+		rkA, rkB = AbilityRanks.level(lv.a), AbilityRanks.level(lv.b)
+	end
+	local ex = nil
+	if rkA > 0 or rkB > 0 then
+		a, ex = AbilityRanks.apply(a, rkA, rkB)
+		if ex and ex.refund then
+			-- kills during the cast itself count once the cooldown is known (below)
+			p.rankRefund = { slot = k, untilT = t + AbilityRanks.REFUND_WINDOW, per = ex.refund, pending = 0 }
+		end
+	end
+	local fx0 = #self.fx
 	if fromCloak then
 		if not Weapons.ambushCast(self, p, aimX, aimZ, t, a) then
 			return false
 		end
 	elseif not Weapons.useAbility(self, p, aimX, aimZ, t, a) then
 		return false
+	end
+	if rkA > 0 or rkB > 0 then
+		-- Fx contract (team Mesh): the cast's ability Fx carry rk = {a, b}
+		local rk = { rkA, rkB }
+		for i = fx0 + 1, #self.fx do
+			local f = self.fx[i]
+			if f.t == "ability" and f.id == p.id then
+				f.rk = rk
+			end
+		end
 	end
 	local readyAt = t + Weapons.abilityCooldown(p.stats, a)
 	if p.tk then
@@ -1502,6 +1530,9 @@ function World.useAbility(
 		p.abilityReadyAt = readyAt
 	else
 		p.slotReadyAt[k] = readyAt
+	end
+	if ex then
+		self:_rankExtras(p, k, a, ex, t, readyAt - t, aimX, aimZ)
 	end
 	-- iteration 2 Ascension node 5: an echo of the ability at abilityEcho x damage
 	local echo = p.stats.abilityEcho
@@ -1530,6 +1561,79 @@ function World.useAbility(
 		end
 	end
 	return true
+end
+
+-- (iteration 11, team Gameplay) ability rank on-cast extras (Config/AbilityRanks): the
+-- barrier, the kill refund window and the aftershock (PvE only: its def has rkPvp = 0).
+function World._rankExtras(
+	self: World,
+	p: any,
+	slot: number,
+	a: any,
+	ex: any,
+	t: number,
+	cooldown: number,
+	aimX: number,
+	aimZ: number
+)
+	if ex.barrier and ex.barrier > 0 then
+		local hp = math.max(1, p.stats.maxHp or 100) * ex.barrier
+		local cur = p.rankBarrier
+		if cur and t < cur.untilT then
+			hp = math.max(hp, cur.hp)
+		end
+		p.rankBarrier = { hp = hp, untilT = t + AbilityRanks.BARRIER_TIME }
+	end
+	local rr = p.rankRefund
+	if ex.refund and rr and rr.slot == slot then
+		rr.left = math.max(0, cooldown * AbilityRanks.REFUND_CAP)
+		rr.live = true
+		local n = rr.pending or 0
+		rr.pending = 0
+		for _ = 1, n do
+			self:_rankRefundKill(p)
+		end
+	end
+	local echo = ex.echo
+	if echo and echo > 0 and not World.BUILD_KINDS[a.kind] then
+		local ed = table.clone(a)
+		ed.rkPvp = 0 -- aftershocks never hit heroes
+		-- the def's own damage (zones and mark pops keep it), not a stats swap
+		ed.damage = (if type(ed.damage) == "number" then ed.damage else 0) * echo
+		if ed.damage > 0 then
+			self:schedule(t + AbilityRanks.ECHO_DELAY, p, function(at: number)
+				if isStanding(p) then
+					Weapons.useAbility(self, p, aimX, aimZ, at, ed, true) -- replay (dash / leap: damage only)
+				end
+			end)
+		end
+	end
+end
+
+-- (iteration 11) a kill by p inside its refund window cuts that slot's cooldown.
+function World._rankRefundKill(self: World, p: any)
+	local rr = p.rankRefund
+	if not rr then
+		return
+	end
+	if self.now > rr.untilT then
+		p.rankRefund = nil
+		return
+	end
+	if not rr.live then
+		rr.pending = (rr.pending or 0) + 1
+		return
+	end
+	local cut = math.min(rr.per, rr.left or 0)
+	if cut <= 0 then
+		return
+	end
+	rr.left -= cut
+	if rr.slot == 1 then
+		p.abilityReadyAt -= cut
+	elseif p.slotReadyAt[rr.slot] then
+		p.slotReadyAt[rr.slot] -= cut
+	end
 end
 
 -- v5 rinds / whey (Config/RunShop) ------------------------------------------------------------
@@ -1857,6 +1961,23 @@ function World.damagePlayer(self: World, p: any, amount: number, source: string?
 		dmg = math.max(1, amount - (st.armor or 0))
 		if extra > 0 then
 			dmg = math.max(math.min(dmg, amount * Weapons.ANCHOR_ARMOR_FLOOR), dmg - extra, 1)
+		end
+	end
+	-- (iteration 11, team Gameplay) an ability-rank barrier soaks the hit first
+	local rb = p.rankBarrier
+	if rb then
+		if now >= rb.untilT then
+			p.rankBarrier = nil
+		else
+			local soak = math.min(rb.hp, dmg)
+			rb.hp -= soak
+			dmg -= soak
+			if rb.hp <= 0 then
+				p.rankBarrier = nil
+			end
+			if dmg <= 0 then
+				return 0
+			end
 		end
 	end
 	local lost = math.clamp(dmg, 0, math.max(0, p.hp))
@@ -2567,6 +2688,12 @@ function World._killEnemy(self: World, e: any, by: any?, noDrop: boolean?, fromE
 		if by.tk then
 			Talents.onKill(self, by, e, fromExplosion) -- (iteration 6, team Talents)
 		end
+		if by.rankRefund then
+			self:_rankRefundKill(by) -- (iteration 11, team Gameplay)
+		end
+		if by.isHero and (e.elite or (e.isChampion and not e.champOf and not e.miniboss)) then
+			self:_rollBundle(by, e) -- (iteration 11, team Gameplay)
+		end
 	end
 	if not e.isBoss and not e.isChampion then
 		self:_rindsForKill(e, by) -- v5
@@ -2628,6 +2755,29 @@ function World._killEnemy(self: World, e: any, by: any?, noDrop: boolean?, fromE
 			table.insert(self.booms, { by = by, x = e.x, z = e.z, r = r, dmg = 5 + 0.5 * by.derived.damage })
 		end
 	end
+end
+
+-- (iteration 11, team Gameplay) bundle pickups (Config/Bundles): elite mice and champions
+-- sometimes drop one for the killer. A separate Rng stream (never the World's own, so the
+-- seeded sims keep their rolls). Event {type = "bundle", id, bundle}; Fx {t = "bundle", id,
+-- bundle, x, z}. RunDirector adds it to the wallet (at most Bundles.MAX_HELD).
+function World._rollBundle(self: World, by: any, e: any)
+	if (by.bundleCount or 0) >= Bundles.MAX_HELD then
+		return
+	end
+	local rng = self.bundleRng
+	if not rng then
+		rng = Rng.new(0xB0D1E + 131 * (self.cycle or 1) + 7 * (self.stage or 1))
+		self.bundleRng = rng
+	end
+	local chance = if e.isChampion then Bundles.CHAMPION_CHANCE else Bundles.ELITE_CHANCE
+	if not rng:chance(chance) then
+		return
+	end
+	local id = Bundles.pick(rng:nextFloat())
+	by.bundleCount = (by.bundleCount or 0) + 1
+	self:event({ type = "bundle", id = by.id, bundle = id })
+	self:emit({ t = "bundle", id = by.id, bundle = id, x = e.x, z = e.z })
 end
 
 -- v3 big maps: plain mice (no boss, champion, camp pack or carrier) farther than

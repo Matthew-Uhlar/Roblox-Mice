@@ -246,6 +246,16 @@ function Weapons.hitHero(w: any, p: any, h: any, base: number, opts: HitOpts?): 
 	if ps and ps > 0 and ps < 1 then
 		base *= ps
 	end
+	-- (iteration 11, team Gameplay) ability ranks: `power` past its PvP cap, and aftershocks
+	-- (rkPvp = 0), never reach heroes (Config/AbilityRanks)
+	local rkHs = p.hitStatus
+	local rkPvp = if rkHs then rkHs.rkPvp else nil
+	if rkPvp and rkPvp < 1 then
+		if rkPvp <= 0 then
+			return 0
+		end
+		base *= rkPvp
+	end
 	local dealt = w:damageHeroFrom(h, base, p, if opts and opts.projectile then "projectile" else nil)
 	if dealt <= 0 then
 		return 0
@@ -1919,7 +1929,7 @@ function Weapons.useAbility(
 	end
 	p.castRefused = nil
 	local prevHs = p.hitStatus -- (iteration 10, team Classes) the ability's burn / chill stacks
-	p.hitStatus = if a.burn or a.chill then a else nil
+	p.hitStatus = if a.burn or a.chill or a.rkPvp then a else nil -- (iteration 11) rkPvp: ability ranks
 	fn(w, p, a, aimX, aimZ, now, replay)
 	p.hitStatus = prevHs
 	if p.castRefused then

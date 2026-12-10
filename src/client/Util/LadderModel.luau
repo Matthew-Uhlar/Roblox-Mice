@@ -188,6 +188,32 @@ function LadderModel.record(profile: any, classId: string?): (number, number, nu
 	return unlocked, best(l.bestSolo), best(l.bestSquad)
 end
 
+-- Iteration 11 (team Gameplay): the round HUD's Best Solo line for the run's `tier`, from
+-- the profile's ladder record (bestSolo tier, bestSoloTime = the clear time of that tier).
+-- No new saved data: a faster clear of a lower tier than the best is not stored.
+function LadderModel.bestSoloLine(cfg: any, profile: any, tier: any): string
+	local _, best = LadderModel.record(profile, nil)
+	if best <= 0 then
+		return "🏅 Best Solo: none yet"
+	end
+	local p = if type(profile) == "table" then profile else {}
+	local l = if type(p.ladder) == "table"
+		then p.ladder
+		elseif type(p.difficulty) == "table" then p.difficulty
+		else {}
+	local secs = math.floor(num(l.bestSoloTime, 0))
+	local name = LadderModel.name(cfg, best)
+	local t = tonumber(tier)
+	if t and t == best and secs > 0 then
+		return string.format("🏅 Best Solo: %s · %d:%02d", name, secs // 60, secs % 60)
+	elseif t and best > t then
+		return string.format("🏅 Best Solo: %s · this tier cleared", name)
+	elseif t and best < t then
+		return string.format("🏅 Best Solo: %s · this tier: not yet", name)
+	end
+	return "🏅 Best Solo: " .. name
+end
+
 -- The lobby's chosen tier (Lobby payload `tier` / `ladder.tier`), else nil.
 function LadderModel.lobbyTier(lobby: any): number?
 	if type(lobby) ~= "table" then

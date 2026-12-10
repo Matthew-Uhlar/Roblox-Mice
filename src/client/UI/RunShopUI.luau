@@ -32,6 +32,8 @@ local Defs = require(Client.Util.Defs)
 local Device = require(Client.Util.Device)
 local Remotes = require(Client.Util.Remotes)
 local RunShopModel = require(Client.Util.RunShopModel)
+local AbilitySlots = require(Client.Util.AbilitySlots) -- iteration 11 (team Gameplay)
+local ClassInfo = require(script.Parent.ClassInfo) -- iteration 11 (team Gameplay)
 local State = require(Client.Controllers.State)
 
 local RunShopUI = {}
@@ -479,6 +481,38 @@ function RunShopUI.init()
 							end,
 						}
 						else nil,
+				}, rowH, 120)
+			end
+			-- iteration 11 (team Gameplay): ability upgrade ranks, two tracks per equipped
+			-- ability: level pips and the next cost (Config/AbilityRanks)
+			local ids = AbilitySlots.hudIds(State.get("hud"))
+			local cls = myClass()
+			local names = {}
+			for slot, abId in ids do
+				names[slot] = if cls then ClassInfo.abilityName(cls, abId) else abId
+			end
+			local abRows = RunShopModel.abilityRanks(Defs.module("AbilityRanks"), wt, ids, names)
+			if #abRows > 0 then
+				Theme.label({
+					LayoutOrder = 40,
+					Size = UDim2.new(1, -6, 0, 24),
+					TextSize = 16,
+					TextColor3 = C.ink,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Text = "Ability upgrades (this run)",
+					Parent = body,
+				})
+			end
+			for j, ar in abRows do
+				row(body, 40 + j, {
+					title = ar.title .. "  " .. ar.pips,
+					text = ar.text,
+					button = if ar.cost then RIND .. " " .. RunShopModel.short(ar.cost) else "MAX",
+					enabled = ar.canBuy,
+					done = ar.cost == nil,
+					onClick = function()
+						Remotes.fire(Remotes.C2S.BuyRank, ar.id)
+					end,
 				}, rowH, 120)
 			end
 			Theme.label({

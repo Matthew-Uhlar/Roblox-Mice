@@ -141,10 +141,12 @@ function HeroTagMath.downIcon(relation: string): string
 	return if relation == "enemy" or relation == "neutral" then "💀" else "🩹"
 end
 
--- "🤖 Name" / "Name", plus " · Lv N" when a level is known.
-function HeroTagMath.label(name: string, level: number?): string
+-- "🤖 Name" / "Name", plus " · Lv N" when a level is known; iteration 11 (team
+-- Gameplay): plus the run rank title (Config/RankTitles) when given: "Name · Lv 12 Tusker".
+function HeroTagMath.label(name: string, level: number?, title: string?): string
 	if finite(level) and (level :: number) >= 1 then
-		return string.format("%s · Lv %d", name, math.floor(level :: number))
+		local base = string.format("%s · Lv %d", name, math.floor(level :: number))
+		return if type(title) == "string" and title ~= "" then base .. " " .. title else base
 	end
 	return name
 end

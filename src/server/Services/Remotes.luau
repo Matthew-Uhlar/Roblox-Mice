@@ -174,6 +174,8 @@ export type WalletPayload = {
 	buffs: { string }, -- whey buff ids bought this life ("class" = the class buff)
 	ultimates: { string },
 	rindsEarned: number,
+	abilityRanks: { [string]: { a: number, b: number } }?, -- iteration 11: ability id -> track levels
+	bundles: { string }?, -- iteration 11: held bundle ids (Config/Bundles)
 }
 -- v5: the stage's shops (sent at every stage start and to joiners). Stall pads on a
 -- 0.55 R ring, the Class Stall near the centre (offers {"class"}), the Altar at the

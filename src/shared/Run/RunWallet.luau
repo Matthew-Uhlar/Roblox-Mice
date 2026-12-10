@@ -23,6 +23,8 @@
 local Types = require("../Types")
 local RunShop = require("../Config/RunShop")
 local Leveling = require("./Leveling")
+local AbilityRanks = require("../Config/AbilityRanks")
+local Bundles = require("../Config/Bundles")
 
 type StatDelta = Types.StatDelta
 
@@ -42,6 +44,10 @@ export type Wallet = {
 	spent: { rinds: number, whey: number },
 	level: number?, -- iteration 4: the hero level (Leveling.levelDelta joins the layer)
 	vouchers: number?, -- iteration 9: stall vouchers (Cheese Vault heist): the next stall buff is free
+	-- iteration 11 (team Gameplay): ability upgrade ranks (Config/AbilityRanks) and bundles
+	-- (Config/Bundles); both kept on death, reset with the wallet each run
+	abilityRanks: { [string]: { a: number, b: number } }?,
+	bundles: { string }?,
 }
 
 local function finite(v: any): boolean
@@ -168,6 +174,96 @@ function RunWallet.buyRank(w: Wallet, stat: string): (boolean, string?, number?)
 	return true, nil, cost
 end
 
+-- Iteration 11 (team Gameplay): the next level of track "a" | "b" of ability `abilityId`
+-- (Config/AbilityRanks). The caller checks the hero has it equipped.
+-- Returns (ok, why?, cost?). why: "unknown" | "max" | "funds"
+function RunWallet.buyAbilityRank(w: Wallet, abilityId: string, track: string): (boolean, string?, number?)
+	if not AbilityRanks.effect(abilityId, track) then
+		return false, "unknown", nil
+	end
+	local all = w.abilityRanks or {}
+	w.abilityRanks = all
+	local cur = all[abilityId] or { a = 0, b = 0 }
+	local lvl = if track == "a" then cur.a else cur.b
+	local cost = AbilityRanks.cost(lvl)
+	if cost == nil then
+		return false, "max", nil
+	end
+	if not pay(w, cost, 0) then
+		return false, "funds", cost
+	end
+	local nxt = { a = cur.a, b = cur.b }
+	if track == "a" then
+		nxt.a = lvl + 1
+	else
+		nxt.b = lvl + 1
+	end
+	all[abilityId] = nxt
+	return true, nil, cost
+end
+
+-- Levels {a, b} of an ability (0, 0 when none bought).
+function RunWallet.abilityLevels(w: Wallet, abilityId: string): (number, number)
+	local r = w.abilityRanks and w.abilityRanks[abilityId]
+	return if r then r.a else 0, if r then r.b else 0
+end
+
+-- Iteration 11 (team Gameplay): bots (RunDirector) and the balance sim spend every rind on
+-- the cheapest next purchase: a stat rank (RANK_ORDER) or an ability rank of an equipped
+-- ability (`abilityIds`, slot order), the latter priced x AUTO_ABILITY_WEIGHT so stat ranks
+-- stay the staple. Returns true when anything was bought.
+RunWallet.AUTO_ABILITY_WEIGHT = 1.5
+function RunWallet.autoSpend(w: Wallet, abilityIds: { string }?): boolean
+	local bought = false
+	for _ = 1, 60 do -- iteration 4: cheap linear ranks
+		local best, bestCost, bestAb, bestTr = nil, math.huge, nil, nil
+		for _, stat in RunShop.RANK_ORDER do
+			local cost = RunShop.rankCost(stat, w.ranks[stat] or 0)
+			if cost and cost < bestCost then
+				best, bestCost = stat, cost
+			end
+		end
+		for _, abId in abilityIds or {} do
+			if AbilityRanks.tracks(abId) then
+				local la, lb = RunWallet.abilityLevels(w, abId)
+				for _, tr in AbilityRanks.TRACKS do
+					local cost = AbilityRanks.cost(if tr == "a" then la else lb)
+					local weighted = if cost then cost * RunWallet.AUTO_ABILITY_WEIGHT else math.huge
+					if cost and weighted < bestCost and cost <= w.rinds then
+						best, bestCost, bestAb, bestTr = nil, weighted, abId, tr
+					end
+				end
+			end
+		end
+		if bestAb and bestTr then
+			if not RunWallet.buyAbilityRank(w, bestAb, bestTr) then
+				break
+			end
+		elseif best and bestCost <= w.rinds then
+			RunWallet.buyRank(w, best)
+		else
+			break
+		end
+		bought = true
+	end
+	return bought
+end
+
+-- Iteration 11 (team Gameplay): a bundle pickup (Config/Bundles). false when the id is
+-- unknown or the hero already holds Bundles.MAX_HELD.
+function RunWallet.addBundle(w: Wallet, id: string): boolean
+	if not Bundles.get(id) then
+		return false
+	end
+	local list = w.bundles or {}
+	w.bundles = list
+	if #list >= Bundles.MAX_HELD then
+		return false
+	end
+	table.insert(list, id)
+	return true
+end
+
 -- A stall buff ("class" = the class buff at the Class Stall). Once per life.
 -- `offered` = the stall's offer list (nil: anything).
 -- why: "unknown" | "offer" | "owned" | "funds"
@@ -291,8 +387,28 @@ function RunWallet.deltas(w: Wallet, classId: string?): StatDelta
 	for k, v in lvl.mul do
 		mul[k] = (mul[k] or 1) * v
 	end
-	-- iteration 5 #9: squad buff ids World shares with squadmates (Squad Stall)
-	return ({ add = add, mul = mul, share = (d :: any).share } :: any) :: StatDelta
+	-- iteration 11 (team Gameplay): bundles ride on the same layer
+	for _, id in w.bundles or {} do
+		local b = Bundles.get(id)
+		if b then
+			for k, v in b.delta.add or {} do
+				add[k] = (add[k] or 0) + v
+			end
+			for k, v in b.delta.mul or {} do
+				mul[k] = (mul[k] or 1) * v
+			end
+		end
+	end
+	-- iteration 5 #9: squad buff ids World shares with squadmates (Squad Stall);
+	-- iteration 11: ability rank levels (World.useAbility reads runMods.abilityRanks)
+	return (
+		{
+			add = add,
+			mul = mul,
+			share = (d :: any).share,
+			abilityRanks = if w.abilityRanks then table.clone(w.abilityRanks) else nil,
+		} :: any
+	) :: StatDelta
 end
 
 -- The S2C Wallet payload.
@@ -306,6 +422,8 @@ function RunWallet.view(w: Wallet): { [string]: any }
 		rindsEarned = math.floor(w.rindsEarned),
 		level = w.level or 1,
 		vouchers = w.vouchers or 0, -- iteration 9
+		abilityRanks = if w.abilityRanks then table.clone(w.abilityRanks) else {}, -- iteration 11
+		bundles = if w.bundles then table.clone(w.bundles) else {}, -- iteration 11
 	}
 end
 

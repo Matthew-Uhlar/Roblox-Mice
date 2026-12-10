@@ -821,6 +821,13 @@ function Headless._handleEvents(self: any)
 			if m then
 				self:_earn(m.id, nil, e.amount or 0)
 			end
+		elseif kind == "bundle" then
+			-- (iteration 11, team Gameplay) bundle pickups join the run layer (RunDirector.onBundle)
+			if m and match:isInRun(m.id) and RunWallet.addBundle(self:_wallet(m.id), e.bundle) then
+				if type(self.world.setRunMods) == "function" then
+					self.world:setRunMods(m.id, RunWallet.deltas(self:_wallet(m.id), m.classId))
+				end
+			end
 		elseif kind == "heroDowned" then
 			local r = match:heroDowned(e.id, e.by)
 			if r and r.killerSquad then
@@ -1033,23 +1040,16 @@ function Headless._earn(self: any, id: number, rinds: number?, whey: number?, mu
 	if whey and whey > 0 then
 		RunWallet.earnWhey(w, whey)
 	end
-	-- every hero (the human stand-in too) buys the cheapest next rank it can afford
-	local bought = false
-	for _ = 1, 60 do
-		local best, bestCost = nil, math.huge
-		for _, stat in RunWallet.Shop.RANK_ORDER do
-			local cost = RunWallet.rankCost(stat, w.ranks[stat] or 0)
-			if cost and cost < bestCost then
-				best, bestCost = stat, cost
-			end
-		end
-		if not best or bestCost > w.rinds then
-			break
-		end
-		RunWallet.buyRank(w, best)
-		bought = true
-	end
+	-- every hero (the human stand-in too) buys the cheapest next rank it can afford;
+	-- iteration 11: ability ranks of its equipped abilities too (RunWallet.autoSpend, as bots)
 	local m = self.byId[id]
+	local ids = {}
+	for _, a in (if m and type(m.abilities) == "table" then m.abilities else {}) do
+		if type(a) == "table" and type(a.id) == "string" then
+			table.insert(ids, a.id)
+		end
+	end
+	local bought = RunWallet.autoSpend(w, ids)
 	if bought and m and type(self.world.setRunMods) == "function" then
 		self.world:setRunMods(id, RunWallet.deltas(w, m.classId))
 	end

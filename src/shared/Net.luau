@@ -40,7 +40,7 @@ Net.C2S = {
 	PlayAgain = "PlayAgain", -- () teleport self (+ party) to a fresh server
 	ClaimAccountReward = "ClaimAccountReward", -- (level: number)
 	-- v5 (docs/V5-PLAN.md): Zombie-World-style progression
-	BuyRank = "BuyRank", -- (stat: string) rinds -> stat rank (upgrade menu, V)
+	BuyRank = "BuyRank", -- (stat: string) rinds -> stat rank (upgrade menu, V); iteration 11: "ar<slot><a|b>" = ability rank
 	BuyStallBuff = "BuyStallBuff", -- (stallId: string, buffId: string) whey buff at a stall pad
 	BuyUltimate = "BuyUltimate", -- (id: string) Big Cheese Altar (stage 3+)
 	Swap = "Swap", -- (dir: "toWhey" | "toRinds", amount: number)

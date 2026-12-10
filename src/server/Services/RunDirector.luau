@@ -2040,6 +2040,9 @@ end
 -- rescue rallies the squad: Herd Call timers cut by RESCUE_CUT s per freed elephant.
 -- Miniboss camps: the World pays (Combat/Champions); minibossDead counts it here.
 K.BotBonus = require(RunFolder:WaitForChild("BotBonus")) :: any
+-- (iteration 11, team Gameplay) ability upgrade ranks and bundle pickups
+K.AbilityRanks = require(Shared:WaitForChild("Config"):WaitForChild("AbilityRanks")) :: any
+K.Bundles = require(Shared:WaitForChild("Config"):WaitForChild("Bundles")) :: any
 K.RESCUE_CUT = 5
 
 -- Team G's objective models (server/Visuals/ObjectiveModels; PrimaryPart "Base" at the
@@ -3218,6 +3221,9 @@ local function handleWorldEvent(e: any)
 			nil,
 			if type(e.kind) == "string" then e.kind else nil
 		)
+		return
+	elseif kind == "bundle" then
+		K.onBundle(c, e) -- iteration 11 (team Gameplay)
 		return
 	elseif kind == "whey" then
 		-- v5 (team M1): the 1-per-25-rinds trickle and champion whey
@@ -5388,27 +5394,38 @@ K.sendWallet = function(c: Ctx, pr: PlayerRun)
 	end
 end
 
--- Bots spend their rinds on stat ranks (the cheapest next rank) so PvP stays even.
+-- Iteration 11 (team Gameplay): the equipped ability in slot `slot` of hero h (its id).
+K.abilityIdAt = function(h: any, slot: number): string?
+	local list = h and h.abilities
+	local def = if type(list) == "table" then list[slot] else nil
+	if def == nil and slot == 1 and h then
+		def = h.ability
+	end
+	return if type(def) == "table" and type(def.id) == "string" then def.id else nil
+end
+
+-- "ar<slot><track>" (the V menu's ability rank rows) -> slot, track; nil otherwise.
+K.parseAbilityRank = function(stat: string): (number?, string?)
+	local sl, tr = string.match(stat, "^ar([1-4])([ab])$")
+	return tonumber(sl), tr
+end
+
+-- Bots spend their rinds on stat ranks (the cheapest next rank) so PvP stays even;
+-- iteration 11: ability ranks of their equipped abilities join the same pick
+-- (RunWallet.autoSpend, shared with the balance sim).
 K.botSpend = function(c: Ctx, b: any)
 	local w = c.wallets[b.id]
 	if not w then
 		return
 	end
-	local bought = false
-	for _ = 1, 60 do -- iteration 4: cheap linear ranks
-		local best, bestCost = nil, math.huge
-		for _, stat in RunWallet.Shop.RANK_ORDER do
-			local cost = RunWallet.rankCost(stat, w.ranks[stat] or 0)
-			if cost and cost < bestCost then
-				best, bestCost = stat, cost
-			end
+	local ids = {}
+	for slot = 1, 4 do
+		local abId = K.abilityIdAt(b, slot)
+		if abId then
+			table.insert(ids, abId)
 		end
-		if not best or bestCost > w.rinds then
-			break
-		end
-		RunWallet.buyRank(w, best)
-		bought = true
 	end
+	local bought = RunWallet.autoSpend(w, ids)
 	if bought then
 		K.applyRunMods(c, b)
 	end
@@ -5585,6 +5602,25 @@ K.onBuyRank = function(player: Player, stat: string)
 	if not c or not pr or pr.out or not LIVE_PHASES[phaseOf(c)] then
 		return
 	end
+	-- iteration 11 (team Gameplay): "ar<slot><track>" buys an ability upgrade rank of the
+	-- equipped ability in that slot (same remote, rate limit and phase rules)
+	local slot, track = K.parseAbilityRank(stat)
+	if slot and track then
+		local h = c.heroes[pr.userId]
+		local abId = K.abilityIdAt(h, slot)
+		if not abId or not K.AbilityRanks.tracks(abId) then
+			Guard.reject(player, "BuyRank", "no ability in slot", false)
+			return
+		end
+		local okA, whyA = RunWallet.buyAbilityRank(K.walletOf(c, pr.userId), abId, track)
+		if not okA then
+			K.shopRefuse(player, whyA)
+			return
+		end
+		K.flagsOf(c, pr.userId).rankBought = true
+		K.applyRunMods(c, pr)
+		return
+	end
 	if not RunWallet.Shop.RANKS[stat] then
 		Guard.reject(player, "BuyRank", "unknown stat", false)
 		return
@@ -5596,6 +5632,27 @@ K.onBuyRank = function(player: Player, stat: string)
 	end
 	K.flagsOf(c, pr.userId).rankBought = true
 	K.applyRunMods(c, pr)
+end
+
+-- Iteration 11 (team Gameplay): a bundle pickup from the World (Config/Bundles).
+K.onBundle = function(c: Ctx, e: any)
+	local h = heroOf(c, e.id)
+	if not h or not c.match:isInRun(h.id) or type(e.bundle) ~= "string" then
+		return
+	end
+	local w = K.walletOf(c, h.id)
+	if not RunWallet.addBundle(w, e.bundle) then
+		return
+	end
+	K.applyRunMods(c, h)
+	local def = K.Bundles.get(e.bundle)
+	if not h.isBot and h.player and def then
+		Remotes.toast(
+			h.player,
+			string.format("%s Bundle: %s! %s for this run.", def.icon, def.name, K.Bundles.text(e.bundle)),
+			"good"
+		)
+	end
 end
 
 K.onBuyStallBuff = function(player: Player, stallId: string, buffId: string)

@@ -52,6 +52,7 @@ do
 end
 local Format = require(Client.Util.Format)
 local HeroTagMath = require(Client.Util.HeroTagMath)
+local Defs = require(Client.Util.Defs) -- iteration 11 (team Gameplay)
 local SquadColors = require(
 	ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("SquadColors")
 ) :: any
@@ -496,7 +497,13 @@ local function refresh(e: Entry, mySquad: number?)
 	local sq = key:GetAttribute("Squad")
 	e.squad = if type(sq) == "number" then sq else State.squadOf(e.id)
 	local rel = SquadColors.relation(mySquad, e.squad, e.isSelf)
-	local lbl = HeroTagMath.label(nameOf(e), if rel == "ally" then levelOf(e.id) else nil)
+	local lv = if rel == "ally" then levelOf(e.id) else nil
+	local RT = Defs.module("RankTitles") -- iteration 11 (team Gameplay): the run rank title
+	local lbl = HeroTagMath.label(
+		nameOf(e),
+		lv,
+		if lv and type(RT) == "table" and type(RT.forLevel) == "function" then RT.forLevel(lv) else nil
+	)
 	e.dead = key:GetAttribute(if e.isBot then "Dead" else "Spectator") == true
 	local adornee = e.head or e.root
 	-- (iteration 9, team Client) a cloaked rival shows no name tag (only Cloak's shimmer)

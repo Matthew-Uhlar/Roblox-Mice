@@ -426,4 +426,64 @@ function RunShopModel.levelRows(level: number?, cfg: any, ahead: number?, gainsL
 	return out
 end
 
+-- Iteration 11 (team Gameplay): ability upgrade rank rows (Config/AbilityRanks as `ar`).
+-- One row per track of each equipped ability (`ids[slot]` = ability id, `names[slot]` its
+-- name): pips (level / 6), the next cost and the buy id "ar<slot><track>" for BuyRank.
+export type AbilityRankRow = {
+	id: string, -- BuyRank stat id
+	slot: number,
+	track: string,
+	ability: string,
+	title: string, -- "Trunk Quake · Wider"
+	pips: string, -- "●●○○○○"
+	text: string,
+	level: number,
+	max: number,
+	cost: number?, -- nil = maxed
+	canBuy: boolean,
+}
+
+function RunShopModel.pips(level: number, max: number): string
+	local l = math.clamp(math.floor(num(level, 0)), 0, max)
+	return string.rep("●", l) .. string.rep("○", max - l)
+end
+
+function RunShopModel.abilityRanks(ar: any, wallet: any, ids: any, names: any): { AbilityRankRow }
+	local out: { AbilityRankRow } = {}
+	if type(ar) ~= "table" or type(ar.tracks) ~= "function" or type(ids) ~= "table" then
+		return out
+	end
+	local w = if type(wallet) == "table" then wallet else {}
+	local all = if type(w.abilityRanks) == "table" then w.abilityRanks else {}
+	local rinds = num(w.rinds, 0)
+	local max = math.floor(num(ar.LEVELS, 6))
+	for slot = 1, 4 do
+		local abId = ids[slot]
+		local tracks = if type(abId) == "string" then ar.tracks(abId) else nil
+		if tracks then
+			local lv = all[abId]
+			local nm = if type(names) == "table" and type(names[slot]) == "string" then names[slot] else abId
+			for i, tr in { "a", "b" } do
+				local level = math.floor(num(if type(lv) == "table" then lv[tr] else 0, 0))
+				local eff = ar.EFFECTS and ar.EFFECTS[tracks[i]]
+				local cost = ar.cost(level)
+				table.insert(out, {
+					id = "ar" .. slot .. tr,
+					slot = slot,
+					track = tr,
+					ability = abId,
+					title = nm .. " · " .. tostring(if eff then eff.name else tracks[i]),
+					pips = RunShopModel.pips(level, max),
+					text = if type(ar.describe) == "function" then ar.describe(abId, tr, level) else "",
+					level = level,
+					max = max,
+					cost = cost,
+					canBuy = cost ~= nil and rinds >= cost,
+				})
+			end
+		end
+	end
+	return out
+end
+
 return RunShopModel
