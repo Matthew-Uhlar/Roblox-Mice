@@ -618,6 +618,22 @@ function HudUI.init()
 		end
 	end
 
+	-- (owner 2026-12-10) The header rides up into Roblox's top-bar band: its first
+	-- visible row is centred in the inset strip between the core buttons instead
+	-- of starting below it. The root sits under the inset (CoreUISafeInsets), so
+	-- the offset is negative; ScreenGuis don't clip, so the rows still draw.
+	local function placeHeader()
+		local inset = game:GetService("GuiService"):GetGuiInset().Y
+		local sc = root:FindFirstChildOfClass("UIScale")
+		local k = if sc and sc.Scale > 0 then sc.Scale else 1
+		local firstH = if strip.Visible then TILE_H else Z.titleH
+		header.Position = UDim2.new(0.5, 0, 0, UiSizes.topbarHeaderY(inset, k, firstH, Z.headerY))
+	end
+	strip:GetPropertyChangedSignal("Visible"):Connect(placeHeader)
+	screen.onResize(function()
+		placeHeader()
+	end)
+
 	local titleRow = Theme.label({
 		LayoutOrder = 1,
 		Size = UDim2.fromOffset(HEADER_W, Z.titleH),

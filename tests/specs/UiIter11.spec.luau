@@ -225,6 +225,18 @@ T.describe("Corner toasts", function()
 		local e = q:pop(0)
 		T.eq(e and e.count, 2)
 	end)
+	T.it("the HUD header's first row is centred in the top-bar band", function()
+		for _, k in { 1, 0.75, 0.45 } do
+			local rowH = 30
+			local y = UiSizes.topbarHeaderY(TOPBAR, k, rowH, 6)
+			-- screen px from the top of the screen: inset + y * scale
+			local top = TOPBAR + y * k
+			T.near(top, (TOPBAR - rowH * k) / 2, 1e-6)
+			T.truthy(top >= 0 and top + rowH * k <= TOPBAR + 1e-6, "inside the band")
+		end
+		T.eq(UiSizes.topbarHeaderY(0, 1, 30, 6), 6, "no inset: authored Y")
+		T.near(TOPBAR + UiSizes.topbarHeaderY(TOPBAR, 1, 80, 6), 0, 1e-6, "too tall: top-aligned")
+	end)
 end)
 
 T.finish()

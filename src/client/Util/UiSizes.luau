@@ -332,6 +332,21 @@ function UiSizes.bottomDock(
 end
 
 -- Max height of the HUD header column (every row shown), for the toast stack.
+-- Design-px Y of the HUD header so its first row (height `rowH`, design px) is
+-- centred in the core top-bar band (`insetY` screen px above the root, root
+-- UIScale `scale`). No inset (Studio emulator, VR): the authored `fallbackY`.
+function UiSizes.topbarHeaderY(insetY: number, scale: number, rowH: number, fallbackY: number): number
+	if insetY <= 0 or scale <= 0 then
+		return fallbackY
+	end
+	local rowPx = rowH * scale
+	if rowPx > insetY then
+		-- too tall for the band: top-align it in the band instead
+		return -insetY / scale
+	end
+	return ((insetY - rowPx) / 2 - insetY) / scale
+end
+
 function UiSizes.headerHeight(dense: boolean, touch: number): number
 	local h = UiSizes.hud(dense, touch)
 	return h.tileH + h.titleH + h.phaseH + h.cheeseH + h.chipsH + h.bossH + h.bannerH + 6 * h.headerGap
