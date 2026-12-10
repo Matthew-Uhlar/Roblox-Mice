@@ -407,6 +407,7 @@ function RunWallet.deltas(w: Wallet, classId: string?): StatDelta
 			mul = mul,
 			share = (d :: any).share,
 			abilityRanks = if w.abilityRanks then table.clone(w.abilityRanks) else nil,
+			bundlesHeld = if w.bundles and #w.bundles > 0 then #w.bundles else nil, -- (iteration 11 QC) World skips rolls when full
 		} :: any
 	) :: StatDelta
 end

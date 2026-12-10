@@ -160,7 +160,17 @@ local function targetsFor(w: any, p: any, range: number, count: number): { any }
 end
 Weapons.targetsFor = targetsFor
 
+-- (iteration 11 QC) an ability-rank aftershock (hitStatus.rkPvp == 0) never even targets
+-- heroes: a chain must not jump to them, a mark must not tag them
+local function pveOnly(p: any): boolean
+	local hs = p.hitStatus
+	return hs ~= nil and hs.rkPvp == 0
+end
+
 local function foesInCircle(w: any, p: any, x: number, z: number, r: number, fn: (any, number) -> ())
+	if pveOnly(p) then
+		return
+	end
 	if type(w.forFoesInCircle) == "function" then
 		w:forFoesInCircle(p, x, z, r, fn)
 	end
@@ -177,6 +187,9 @@ local function foesInLine(
 	halfW: number,
 	fn: (any) -> ()
 )
+	if pveOnly(p) then
+		return
+	end
 	if type(w.forFoesInLine) == "function" then
 		w:forFoesInLine(p, x, z, dx, dz, len, halfW, fn)
 	end
@@ -812,6 +825,9 @@ ABILITY.shield = function(w, p, a, _aimX, _aimZ, now)
 		dmg = n(a.damage, 0) * n(s.damageMult, 1),
 		r = n(a.area, 9) * n(s.areaMult, 1),
 		blocked = 0,
+		-- (iteration 11 QC) the def's burn / chill / rkPvp (ability-rank PvP cap) for the
+		-- burst World fires later, when the cast's p.hitStatus is long gone
+		src = if a.burn or a.chill or a.rkPvp then a else nil,
 	}
 	w:emit({ t = "ability", id = p.id, kind = "shield", x = p.x, z = p.z, r = p.shield.r, dur = dur })
 end
@@ -824,7 +840,10 @@ function Weapons.shieldBurst(w: any, p: any)
 		return
 	end
 	local mult = 1 + 0.25 * math.min(sh.blocked, 4)
+	local prev = p.hitStatus
+	p.hitStatus = sh.src
 	Weapons.explode(w, p, p.x, p.z, sh.r, sh.dmg * mult, { knock = 5, chain = true })
+	p.hitStatus = prev
 end
 
 -- Sizzle: fire puddle at the aim point.
@@ -1134,7 +1153,7 @@ end
 -- Mark: marks up to MARK_MAX mice / foes in the area; after `duration` each one still
 -- alive takes `damage`, and its pop splashes unmarked ones within MARK_POP_RADIUS for
 -- half (each target is hit once at most, so dense packs don't multiply it).
-ABILITY.mark = function(w, p, a, aimX, aimZ, now)
+ABILITY.mark = function(w, p, a, aimX, aimZ, now, replay)
 	local s = p.stats
 	local x, z = aimPoint(p, aimX, aimZ, n(a.distance, 34))
 	local r = n(a.area, 12) * n(s.areaMult, 1)
@@ -1146,7 +1165,9 @@ ABILITY.mark = function(w, p, a, aimX, aimZ, now)
 		end
 	end
 	w:forEnemiesInCircle(x, z, r, add)
-	Weapons.revealCircle(w, p, x, z, r) -- (iteration 9) Spotter Flare & co. reveal cloaked rivals
+	if not replay then -- (iteration 11 QC) echoes / aftershocks never reveal
+		Weapons.revealCircle(w, p, x, z, r) -- (iteration 9) Spotter Flare & co. reveal cloaked rivals
+	end
 	foesInCircle(w, p, x, z, r, add)
 	w:emit({
 		t = "ability",

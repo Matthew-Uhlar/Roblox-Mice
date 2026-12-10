@@ -63,9 +63,9 @@ Bundles.DEFS = table.freeze({
 		id = "lucky_rind",
 		name = "Lucky Rind",
 		icon = "🍀",
-		delta = { add = { rindMult = 0.12, regen = -0.2 }, mul = { xpMult = 1.08 } },
+		delta = { add = { rindMult = 0.12 }, mul = { xpMult = 1.08, wheyMult = 0.9 } },
 		upside = "+12% rinds, +8% XP",
-		downside = "-0.2 HP/s regen",
+		downside = "-10% whey",
 	},
 } :: { [string]: BundleDef })
 

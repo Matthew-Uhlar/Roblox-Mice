@@ -319,4 +319,95 @@ T.describe("Rank titles, Best Solo, V-menu rows", function()
 	end)
 end)
 
+T.describe("Iteration 11 QC regressions", function()
+	T.it("a ranked shield's delayed burst keeps the PvP power cap (hitStatus = the def)", function()
+		local w, p = caster("elephante_iron_hide", 0, 6) -- area, power
+		T.truthy(w:useAbility(1, 0, 0, w.now))
+		T.truthy(p.shield ~= nil and p.shield.src ~= nil)
+		T.near(p.shield.src.rkPvp, 1.15 / 1.55, 1e-9)
+		local saved = Weapons.explode
+		local seen = nil
+		Weapons.explode = function(_w: any, q: any)
+			seen = q.hitStatus
+		end
+		Weapons.shieldBurst(w, p)
+		Weapons.explode = saved
+		T.truthy(seen ~= nil and seen.rkPvp < 1, "the burst carries rkPvp")
+		T.eq(p.hitStatus, nil, "restored after the burst")
+	end)
+
+	T.it("aftershocks never reveal cloaks nor target heroes", function()
+		local reveals, foeCalls = 0, 0
+		local fake: any = {
+			now = 0,
+			forEnemiesInCircle = function() end,
+			forFoesInCircle = function()
+				foeCalls += 1
+			end,
+			emit = function() end,
+			schedule = function() end,
+		}
+		local saved = Weapons.revealCircle
+		Weapons.revealCircle = function()
+			reveals += 1
+		end
+		local p: any = { x = 0, z = 0, stats = {}, hitStatus = { rkPvp = 0 } }
+		local mark = ClassAbilities.defCopy("ele_fonte_tide_mark") :: any
+		Weapons.ABILITY.mark(fake, p, mark, 10, 0, 0, true)
+		local arc = ClassAbilities.defCopy("ele_fonte_arc_spray") :: any
+		Weapons.ABILITY.chain(fake, p, arc, 10, 0, 0, true)
+		T.eq(reveals, 0)
+		T.eq(foeCalls, 0)
+		p.hitStatus = nil
+		Weapons.ABILITY.mark(fake, p, mark, 10, 0, 0)
+		Weapons.revealCircle = saved
+		T.eq(reveals, 1, "the real cast still reveals")
+		T.truthy(foeCalls > 0, "and targets heroes")
+	end)
+
+	T.it("a refused cast keeps the active Rebound window", function()
+		local w, p = caster("elephante_trunk_quake", 0, 6)
+		local window = { slot = 1, untilT = w.now + 2, per = 1, pending = 0, live = true, left = 3 }
+		p.rankRefund = window
+		local saved = Weapons.useAbility
+		Weapons.useAbility = function()
+			return false
+		end
+		local ok = w:useAbility(1, 0, 0, w.now)
+		Weapons.useAbility = saved
+		T.eq(ok, false)
+		T.eq(p.rankRefund, window)
+	end)
+
+	T.it("bundles: economy-only downsides, no roll when the run's 3 are held, seeded per stage", function()
+		local econ = { rindMult = true, wheyMult = true, xpMult = true, pickupRadius = true }
+		for _, id in Bundles.ORDER do
+			local d = (Bundles.get(id) :: any).delta
+			for _, part in { d.add or {}, d.mul or {} } do
+				for k, v in part do
+					T.truthy(econ[k] == true, id .. ": economy key " .. k)
+					T.truthy(k ~= "rindMult" or v ~= 0, id)
+				end
+			end
+		end
+		local w, p = caster("elephante_stampede", 0, 0)
+		local wallet = RunWallet.new()
+		for _, id in { "rind_satchel", "whey_flask", "lucky_rind" } do
+			RunWallet.addBundle(wallet, id)
+		end
+		w:setRunMods(1, RunWallet.deltas(wallet, nil)) -- a new stage's World: bundlesHeld = 3
+		local saved = Bundles.ELITE_CHANCE
+		Bundles.ELITE_CHANCE = 1
+		local e = w:spawnEnemy("mouse", 200, 200, true)
+		w:_killEnemy(e, p)
+		Bundles.ELITE_CHANCE = saved
+		for _, ev in w:drainEvents() do
+			T.truthy(ev.type ~= "bundle", "no phantom pickup when full")
+		end
+		local a = newWorld(1).bundleRng:nextU32()
+		local b = newWorld(2).bundleRng:nextU32()
+		T.truthy(a ~= b, "bundle rolls follow the stage seed")
+	end)
+end)
+
 T.finish()

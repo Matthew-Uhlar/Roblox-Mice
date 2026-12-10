@@ -270,6 +270,9 @@ function World.new(opts: Options): World
 	self.rockRng = root:fork(4)
 	self.poiRng = root:fork(5) -- trap layouts (forked last: older streams are unchanged)
 	self.gearRng = root:fork(6) -- v2 gear rolls + carriers (forked after every older stream)
+	-- (iteration 11 QC) bundle drops: seeded from the root's current state WITHOUT drawing
+	-- from it, so every older stream (and the caller's own later rolls) stay unchanged
+	self.bundleRng = Rng.new(bit32.bxor((root :: any).state or 0, 0xB0D1E))
 	self.mods = Defaults.fillMods(opts.mods)
 	self.arenaRadius = opts.arenaRadius or 100
 	self.obstacles = {}
@@ -1019,6 +1022,7 @@ function World.setRunMods(self: World, id: number, mods: any?)
 		return
 	end
 	p.runMods = if type(mods) == "table" then mods else nil
+	p.bundlePending = nil -- (iteration 11 QC) runMods.bundlesHeld now counts them
 	self:_applyGear(p)
 	self.shareDirty = true -- iteration 5 #9: re-check the Squad Stall shares now
 end
@@ -1499,17 +1503,19 @@ function World.useAbility(
 	local ex = nil
 	if rkA > 0 or rkB > 0 then
 		a, ex = AbilityRanks.apply(a, rkA, rkB)
-		if ex and ex.refund then
-			-- kills during the cast itself count once the cooldown is known (below)
-			p.rankRefund = { slot = k, untilT = t + AbilityRanks.REFUND_WINDOW, per = ex.refund, pending = 0 }
-		end
+	end
+	-- (iteration 11 QC) a Rebound cast opens its window only if the cast goes through: kills
+	-- during the cast itself are counted from its start (`pending`) and applied below
+	local prevRefund = p.rankRefund
+	if ex and ex.refund then
+		p.rankRefund = { slot = k, untilT = t + AbilityRanks.REFUND_WINDOW, per = ex.refund, pending = 0 }
 	end
 	local fx0 = #self.fx
-	if fromCloak then
-		if not Weapons.ambushCast(self, p, aimX, aimZ, t, a) then
-			return false
-		end
-	elseif not Weapons.useAbility(self, p, aimX, aimZ, t, a) then
+	local cast = if fromCloak
+		then Weapons.ambushCast(self, p, aimX, aimZ, t, a)
+		else Weapons.useAbility(self, p, aimX, aimZ, t, a)
+	if not cast then
+		p.rankRefund = prevRefund -- a refused cast keeps the active window
 		return false
 	end
 	if rkA > 0 or rkB > 0 then
@@ -2764,20 +2770,19 @@ end
 function World._rollBundle(self: World, by: any, e: any)
 	-- players' heroes only: bots never pick bundles up (richer rival bots tipped the
 	-- Medium clear guard from 78% to 64-69%, IntegrationDifficulty)
-	if Ids.isBot(by.id) or (by.bundleCount or 0) >= Bundles.MAX_HELD then
+	-- held: the run's bundles (RunWallet.deltas -> runMods.bundlesHeld; the World is rebuilt
+	-- every stage) plus the ones dropped since the last setRunMods
+	local held = (by.runMods and tonumber(by.runMods.bundlesHeld) or 0) + (by.bundlePending or 0)
+	if Ids.isBot(by.id) or held >= Bundles.MAX_HELD then
 		return
 	end
 	local rng = self.bundleRng
-	if not rng then
-		rng = Rng.new(0xB0D1E + 131 * (self.cycle or 1) + 7 * (self.stage or 1))
-		self.bundleRng = rng
-	end
 	local chance = if e.isChampion then Bundles.CHAMPION_CHANCE else Bundles.ELITE_CHANCE
 	if not rng:chance(chance) then
 		return
 	end
 	local id = Bundles.pick(rng:nextFloat())
-	by.bundleCount = (by.bundleCount or 0) + 1
+	by.bundlePending = (by.bundlePending or 0) + 1
 	self:event({ type = "bundle", id = by.id, bundle = id })
 	self:emit({ t = "bundle", id = by.id, bundle = id, x = e.x, z = e.z })
 end
