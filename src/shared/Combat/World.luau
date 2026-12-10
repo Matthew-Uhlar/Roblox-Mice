@@ -2758,11 +2758,13 @@ function World._killEnemy(self: World, e: any, by: any?, noDrop: boolean?, fromE
 end
 
 -- (iteration 11, team Gameplay) bundle pickups (Config/Bundles): elite mice and champions
--- sometimes drop one for the killer. A separate Rng stream (never the World's own, so the
+-- sometimes drop one for the killer (never a bot). A separate Rng stream (never the World's own, so the
 -- seeded sims keep their rolls). Event {type = "bundle", id, bundle}; Fx {t = "bundle", id,
 -- bundle, x, z}. RunDirector adds it to the wallet (at most Bundles.MAX_HELD).
 function World._rollBundle(self: World, by: any, e: any)
-	if (by.bundleCount or 0) >= Bundles.MAX_HELD then
+	-- players' heroes only: bots never pick bundles up (richer rival bots tipped the
+	-- Medium clear guard from 78% to 64-69%, IntegrationDifficulty)
+	if Ids.isBot(by.id) or (by.bundleCount or 0) >= Bundles.MAX_HELD then
 		return
 	end
 	local rng = self.bundleRng

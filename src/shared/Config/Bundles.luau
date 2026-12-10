@@ -13,7 +13,7 @@ type StatDelta = Types.StatDelta
 local Bundles = {}
 
 Bundles.MAX_HELD = 3
-Bundles.ELITE_CHANCE = 0.02 -- per elite mouse killed by a hero
+Bundles.ELITE_CHANCE = 0.01 -- per elite mouse killed by a hero
 Bundles.CHAMPION_CHANCE = 0.2 -- per champion killed by a hero (not minibosses / escorts)
 
 export type BundleDef = {
@@ -31,41 +31,41 @@ Bundles.DEFS = table.freeze({
 		id = "rind_satchel",
 		name = "Rind Satchel",
 		icon = "👜",
-		delta = { add = { rindMult = 0.2 }, mul = { pickupRadius = 0.85 } },
+		delta = { add = { rindMult = 0.2 }, mul = { xpMult = 0.92 } },
 		upside = "+20% rinds",
-		downside = "-15% pickup range",
+		downside = "-8% XP",
 	},
 	whey_flask = {
 		id = "whey_flask",
 		name = "Whey Flask",
 		icon = "🍶",
-		delta = { mul = { wheyMult = 1.25, moveSpeed = 0.97 } },
+		delta = { add = { rindMult = -0.08 }, mul = { wheyMult = 1.25 } },
 		upside = "+25% whey",
-		downside = "-3% move speed",
+		downside = "-8% rinds",
 	},
 	crumb_almanac = {
 		id = "crumb_almanac",
 		name = "Crumb Almanac",
 		icon = "📒",
-		delta = { mul = { xpMult = 1.15, maxHp = 0.96 } },
+		delta = { mul = { xpMult = 1.15, wheyMult = 0.9 } },
 		upside = "+15% XP",
-		downside = "-4% max HP",
+		downside = "-10% whey",
 	},
 	peddler_pack = {
 		id = "peddler_pack",
 		name = "Peddler's Pack",
 		icon = "🎒",
-		delta = { add = { rindMult = 0.1 }, mul = { wheyMult = 1.1, cooldownMult = 1.04 } },
+		delta = { add = { rindMult = 0.1 }, mul = { wheyMult = 1.1, pickupRadius = 0.9 } },
 		upside = "+10% rinds, +10% whey",
-		downside = "+4% ability cooldowns",
+		downside = "-10% pickup range",
 	},
 	lucky_rind = {
 		id = "lucky_rind",
 		name = "Lucky Rind",
 		icon = "🍀",
-		delta = { add = { rindMult = 0.12 }, mul = { xpMult = 1.08, attackSpeedMult = 0.97 } },
+		delta = { add = { rindMult = 0.12, regen = -0.2 }, mul = { xpMult = 1.08 } },
 		upside = "+12% rinds, +8% XP",
-		downside = "-3% attack speed",
+		downside = "-0.2 HP/s regen",
 	},
 } :: { [string]: BundleDef })
 
@@ -73,7 +73,7 @@ function Bundles.get(id: any): BundleDef?
 	return if type(id) == "string" then Bundles.DEFS[id] else nil
 end
 
--- "+20% rinds, but -15% pickup range"
+-- "+20% rinds, but -8% XP"
 function Bundles.text(id: any): string
 	local d = Bundles.get(id)
 	return if d then d.upside .. ", but " .. d.downside else ""
