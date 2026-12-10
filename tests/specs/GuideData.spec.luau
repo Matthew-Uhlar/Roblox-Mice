@@ -33,7 +33,17 @@ T.describe("Guide sections", function()
 			T.eq(Guide.get(s.id), s)
 		end
 		for _, id in
-			{ "goal", "controls", "herd", "abilities", "currencies", "stalls", "bosses", "pvp", "progression" }
+			{
+				"goal",
+				"controls",
+				"herd",
+				"abilities",
+				"currencies",
+				"stalls",
+				"bosses",
+				"pvp",
+				"progression",
+			}
 		do
 			T.truthy(seen[id], "section " .. id)
 		end

@@ -2446,7 +2446,9 @@ def l_coral():
 
 @lm("wedge")
 def l_wedge():
-    m = Model("lm_wedge", BUDGET_LM, radius=1.0)
+    # a coarser grid: at the default one the decimator stalls on the flat faces and
+    # collapses the wedge (iter11 review)
+    m = Model("lm_wedge", BUDGET_LM, radius=1.0, step=0.045)
     apply(m.group(CHEESE, min_tris=500, max_tris=760), cheese_wedge((0, 0.6, 0), (1.9, 1.2, 1.6), yaw=15))
     return m
 
