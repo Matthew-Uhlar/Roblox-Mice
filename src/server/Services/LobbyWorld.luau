@@ -767,12 +767,29 @@ function LobbyWorld.build(center: Vector3?): any
 	local podium = Build.model(model, "ClassShowcase")
 	local ids = if Classes and type(Classes.ORDER) == "table" then Classes.ORDER else { "elephante" }
 	local n = #ids
-	Build.block(podium, V3(64, 1, 12), o * CF(0, 0.5, -40), rgb(200, 190, 170), M.Marble)
-	Build.block(podium, V3(60, 1, 9), o * CF(0, 1.5, -41), rgb(225, 215, 195), M.Marble)
-	Build.block(podium, V3(64.2, 0.3, 0.6), o * CF(0, 1.05, -34), GOLD, M.Metal, { shadow = false })
+	-- Two staggered rows (front row low, back row on a raised step) so every statue
+	-- stands on the podium: one long row of 13 ran past the plaza into the rim hills.
+	local front = math.ceil(n / 2)
+	local back = n - front
+	local GAP = 8.4
+	-- keep the rim hills and terrain bumps out of the showcase volume
+	Terra.block(o * CF(0, 12.5, -41), V3(70, 24, 18), M.Air)
+	Terra.block(o * CF(0, -2, -41), V3(70, 4, 18), M.Grass)
+	Build.block(podium, V3(64, 1, 15), o * CF(0, 0.5, -40), rgb(200, 190, 170), M.Marble)
+	Build.block(
+		podium,
+		V3(math.max(back, 1) * GAP + 6, 1.6, 7),
+		o * CF(0, 1.8, -44),
+		rgb(225, 215, 195),
+		M.Marble
+	)
+	Build.block(podium, V3(64.2, 0.3, 0.6), o * CF(0, 1.05, -32.6), GOLD, M.Metal, { shadow = false })
 	for i, cid in ids do
-		local x = (i - (n + 1) / 2) * 8.4
-		local base = o * CF(x, 2, -41)
+		local row = if i <= front then 1 else 2
+		local k = if row == 1 then i else i - front
+		local count = if row == 1 then front else back
+		local x = (k - (count + 1) / 2) * GAP
+		local base = if row == 1 then o * CF(x, 1, -36.5) else o * CF(x, 2.6, -44)
 		Build.ucyl(podium, 1.2, 6.4, base * CF(0, 0.6, 0), rgb(240, 232, 215), M.Marble)
 		local def = Classes and type(Classes.get) == "function" and Classes.get(cid)
 		local col = Build.rgb(def and def.color, GOLD)
