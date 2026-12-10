@@ -6,7 +6,7 @@
 > anything. Before you stop, update **Status**, **Next steps** and the
 > **Log**, then commit and push.
 
-_Last updated: 2026-11-20. **LIVE: iterations 1 + 2** (publish run 44670602226; smoke test passed), adding Zombie World Liberty alignment: difficulty ladder, numbered waves + Early Horn, Prestige/Ascension, Cheese Gems, 30 Challenges, run economy, Herd Suit, health bars, textured UI, music. **Iteration 3 in progress** (docs/ITERATIONS.md)._
+_Last updated: 2026-12-10 (see §5 Current). Older header: 2026-11-20. **LIVE: iterations 1 + 2** (publish run 44670602226; smoke test passed), adding Zombie World Liberty alignment: difficulty ladder, numbered waves + Early Horn, Prestige/Ascension, Cheese Gems, 30 Challenges, run economy, Herd Suit, health bars, textured UI, music. **Iteration 3 in progress** (docs/ITERATIONS.md)._
 
 ## 1. What this is
 
@@ -104,7 +104,7 @@ Nothing has run inside Roblox Studio yet. The real `src/server` and `src/client`
 **Standing owner instruction (2026-11-24):** keep iterating and publish after every major iteration. Each iteration adds more Zombie World Liberty features, new classes, better graphics (procedural meshes for everything, higher visual quality) and polish, then QC, full check, publish, report.
 
 
-**Current (iteration 9 built 2026-12-02: Ele-Phantom stealth class, Herd Formation, Cheese Vault heist, mesh/animation polish; published 2026-12-02, run 46944748215, smoke test passed. Iteration 10 building (docs/iter/10/PLAN.md). Iteration 8 live 2026-11-25; previously iteration 6 live 2026-11-24, publish run 45382239813; iteration 7 in progress, docs/iter/7/PLAN.md):**
+**Current (2026-12-10): iteration 10 published (run 48442212621, smoke test passed). Owner-requested polish batch on top (camera angle/distance settings, phone UI shrink, top-right toast stack, bigger objective arrow + edge pin, louder closing wall, in-game Guide (? / F1), lobby showcase in two rows) publishing next. Mesh winding fix: every generated glb was inside-out (Roblox culled the outer faces); fixed in meshkit, all 80 re-uploaded as new versions of the same ids via `publish.py assets` (PATCH when the file hash changed; `assets/models/uploaded-hashes.json`). Next: iteration 11 per docs/iter/11/PLAN.md. Studio checks owed: new toast spot and in-run ? button on a 667x375 phone, Guide panel, wall shimmer.**
 1. **Owner playtest of iteration 6:** Tinkerphant (builds), Normal/Fast pace, lobby votes + 60 s countdown, 7 abilities + slot 4 (C / D-pad left), talent trees + ascension effects, Gem Vault, Herd Pass screen + claim-all, animated icons, cosmetic try-on, elephant look in the lobby, menu readability (13 px), slower/pricier cheese.
 2. **Iteration 7 (building):** 3 new classes (Ele Vation, Elephaid, Trunkillery), aim preview, game feel (hit-stop, shake, cast sounds), death recap, revive arrows/pings, talent presets, miniboss dust, gem tiers 13–14, animated procedural meshes for mice/bosses/champions (kill switch Config/Visuals.USE_MESHES, player setting Models: Detailed/Classic), class emblems. Profile v10.
 3. **Needs Studio checks:** mesh import (pieces, texture vs flat tint, wheel spin, joints), camera twist direction, lobby suit while walking, preview showroom.
@@ -143,6 +143,8 @@ Nothing has run inside Roblox Studio yet. The real `src/server` and `src/client`
 6. **Working title:** "Trunkfall" is a placeholder. Options are in `docs/research/market.md`.
 
 ## 6. Log (newest first)
+
+- 2026-12-10: Iteration 10 published (run 48442212621). Mesh winding fix (all meshes were inside-out) shipped as in-place asset versions; make-meshes and visual-qa now fail on inside-out meshes; lm_wedge rebuilt on a coarser grid (decimator stall). Owner batch: camera settings (40-70 deg, 70-140%), MobileScale x0.88 on phones (PC byte-identical), toasts top-right, objective arrow/edge pin, Melt wall (ForceField, ground line, next-circle dashes, red vignette within 14 studs), Guide panel, lobby showcase two rows.
 
 - 2026-12-02: Iteration 9 published (run 46944748215, smoke test passed; 9 new assets uploaded). QC fixes: cloak hides trails/lights/particles/sprint dust, pickup/formation Fx no longer leak cloaked heroes, heist surge caps; cloak secrecy limits and the 1 s formation PvP window recorded in decisions.md.
 - 2026-12-02: Iteration 9 built. Ele-Phantom (12th class, Infiltrator: cloak with counters, server-side reveal, ambush capped in PvP); Herd Formation (role links shield_wall/crossfire/drill/full_herd within 20 studs, human squads only, broken 4 s by PvP); Cheese Vault heist (arm 1.5 s, hold 20 s, surges, rival alerts at 150 studs, 900×stage rinds + 60 whey + 35% stall voucher; robbers can't cloak); Sharp/Moldy tier scaling up (Sharp 83%→58%); MoveGuard push-snap fix; 7 new meshes (portal, extract gate, vault, Phantom weapon), eased blending, foot plant, per-type mouse deaths, faces. Soft misses: champions/stage 1.88 (target ≥2), bots rarely finish heists in sims.
