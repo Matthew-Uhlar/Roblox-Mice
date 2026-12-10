@@ -540,7 +540,8 @@ def b_giant_tree():
         t.add(tube([d * 0.35 + [0, 0.7, 0], d * 0.85 + [0, 0.22, 0], d * 1.15 + [0, 0.1, 0]], [0.28, 0.2, 0.12]), k=0.2)
     # branch arms raised, angry
     for s in (-1, 1):
-        t.add(tube([(s * 0.45, 1.75, 0), (s * 1.0, 2.0, -0.1), (s * 1.35, 2.45, -0.25)], [0.22, 0.16, 0.12]), k=0.15)
+        # (iteration 11) tips a little lower: they dug into the canopy (visual QA)
+        t.add(tube([(s * 0.45, 1.75, 0), (s * 1.0, 2.0, -0.1), (s * 1.35, 2.35, -0.25)], [0.22, 0.16, 0.12]), k=0.15)
         t.add(tube([(s * 1.0, 2.0, -0.1), (s * 1.25, 1.75, -0.2)], [0.09, 0.06]), k=0.05)
     # carved face: eye sockets + mouth hollow
     t.sub(sym(ell((0.27, 1.72, -0.66), (0.22, 0.19, 0.2))), k=0.05)
@@ -568,7 +569,7 @@ def b_giant_tree():
     leaf = rgb(84, 158, 62)
     mit = m.group(leaf, min_tris=200)
     for s in (-1, 1):
-        mit.add(sphere((s * 1.4, 2.55, -0.28), 0.24))
+        mit.add(sphere((s * 1.4, 2.43, -0.28), 0.22))
         mit.add(sphere((s * 1.27, 1.7, -0.22), 0.16), k=0.05)
     # fluffy canopy: two tones
     rng = _rng(7)
@@ -1047,7 +1048,9 @@ def b_spider_machine():
             legs.add(cone(hip, knee, 0.14, 0.1))
             legs.add(cone(knee, foot + [0, 0.2, 0], 0.1, 0.06))
             joints.add(sphere(knee, 0.14))
-            joints.add(sphere(hip, 0.15))
+            # (iteration 11) no hip rivet where the body hides it (visual QA "buried detail")
+            if ((abs(hip[0]) + 0.15) / 0.95) ** 2 + ((hip[2] - 0.3) / 1.05) ** 2 >= 1.0:
+                joints.add(sphere(hip, 0.15))
             feet.add(cone(foot + [0, 0.25, 0], foot, 0.09, 0.03))
     # iter7 pieces: eight legs in a tripod gait, the laser eye is Neon
     m.piece("eye", sphere((0, 1.55, -1.12), 0.3), joint=(0, 1.55, -1.1), colors=[rgb(255, 50, 40)], neon=True, anim=anim("pulse", 0.3, 6))
@@ -1155,7 +1158,9 @@ def b_paper_dinosaur():
     for s in (-1, 1):
         for k in (-1, 0, 1):
             claws.add(cone((s * 0.48 + k * 0.11, 0.07, -0.18), (s * 0.48 + k * 0.14, 0.04, -0.38), 0.05, 0.01))
-    belly = m.group(fold, min_tris=60, flat=True, max_tris=140)
+    # (iteration 11) the belly stays on the body (the leg regions cut its sides into
+    # hidden leg slivers: visual QA "buried detail")
+    belly = m.group(fold, min_tris=60, flat=True, max_tris=140, piece="body")
     belly.add(ell((0, 1.3, -0.3), (0.3, 0.42, 0.12), rot(-30, 0, 0)))
     sp = m.group(red, min_tris=200, flat=True, max_tris=360)
     spine = [(0, 2.62, -0.8), (0, 2.25, -0.45), (0, 2.02, -0.1), (0, 1.92, 0.3), (0, 1.62, 0.75), (0, 1.32, 1.2), (0, 1.07, 1.6)]
@@ -1842,7 +1847,9 @@ def h_elephant():
     for side in (-1, 1):
         for front in (-1, 1):
             x, z = side * 1.35, (-1.5 if front < 0 else 1.9)
-            b.add(cone((x, 2.6, z), (x, 0.45, z), 0.82, 0.78), k=0.3)
+            # (iteration 11) the round cone's end cap reached 0.33 below the feet
+            # (visual QA "idle front leg below the floor"): end it inside the foot
+            b.add(cone((x, 2.6, z), (x, 0.8, z), 0.82, 0.78), k=0.3)
     # trunk curling up at the tip
     b.add(tube([(0, 4.35, -4.75), (0, 3.7, -5.05), (0, 3.0, -5.2), (0, 2.45, -5.4), (0, 2.25, -5.85), (0, 2.45, -6.2)], [0.68, 0.6, 0.52, 0.45, 0.38, 0.34]), k=0.3)
     b.add(tube([(0, 3.45, 3.4), (0, 2.9, 4.0)], [0.18, 0.14]), k=0.15)  # tail
@@ -2725,6 +2732,31 @@ def v_frost():  # chill status: a cluster of faceted ice crystals on a frost puf
         base = np.array([x, 0.05, z])
         g.add(cone(base, base + R @ np.array([0, h * 0.75, 0]), r, r * 0.9), k=0.02)
         g.add(cone(base + R @ np.array([0, h * 0.75, 0]), base + R @ np.array([0, h, 0]), r * 0.9, 0.01))
+    return m
+
+
+@vfx("vfx_rind", 120)
+def v_rind():  # (iteration 11) a rind drop: a faceted crystal cluster (one tall hexagonal
+    # bipyramid and two leaning chips) on a low chipped base; tinted per drop value
+    import trimesh
+
+    m = Model("vfx_rind", 120, radius=0.4)
+    m.group(WHITE, min_tris=24, flat=True, max_tris=32).add(ell((0, 0.05, 0), (0.26, 0.07, 0.22)))
+
+    def crystal(base, h, r, n, tilt_x=0.0, tilt_z=0.0, spin=0.0):
+        R = rot(tilt_x, spin, tilt_z)
+        pts = [np.array([0.0, 0.0, 0.0]), np.array([0.0, h, 0.0])]
+        for i in range(n):
+            a = i / n * 2 * math.pi
+            pts.append(np.array([math.cos(a) * r, h * 0.62, math.sin(a) * r]))
+            pts.append(np.array([math.cos(a) * r * 0.8, h * 0.12, math.sin(a) * r * 0.8]))
+        P = np.array([R @ q for q in pts]) + np.array(base)
+        hull = trimesh.convex.convex_hull(P)
+        m.raws.append((WHITE, np.asarray(hull.vertices, float), np.asarray(hull.faces), None))
+
+    crystal((0, 0.02, 0), 0.78, 0.17, 6, spin=15)
+    crystal((0.15, 0.03, 0.05), 0.42, 0.1, 5, tilt_z=-28, spin=40)
+    crystal((-0.12, 0.03, -0.08), 0.34, 0.09, 5, tilt_x=-24, tilt_z=20)
     return m
 
 

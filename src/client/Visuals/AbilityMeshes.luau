@@ -9,6 +9,7 @@
 --        shield | ember | frost; nil when off (Effects "off", Models: Classic,
 --        USE_MESHES false), over the cap or the mesh is not loaded (headless:
 --        AssetLoader skips loading, so never) and the caller keeps its part look
+--        (iteration 11) kind = rind: the crystal ground drop, own cap KIND_CAP
 --   AbilityMeshes.put(part)                 back to the pool (parked)
 --   AbilityMeshes.size(kind) -> Vector3?    authored size of the mesh at scale 1
 --   AbilityMeshes.coneSize(r, arc) -> Vector3?  a fan of radius r and arc (rad)
@@ -31,8 +32,14 @@ AbilityMeshes.NAMES = {
 	shield = "vfx_shield",
 	ember = "vfx_ember",
 	frost = "vfx_frost",
+	rind = "vfx_rind", -- (iteration 11) crystal ground drops (FxController pickups)
 } :: { [string]: string }
 AbilityMeshes.CAP = { full = 64, reduced = 24, off = 0 } :: { [string]: number }
+-- (iteration 11) kinds with their own cap (not counted against CAP): rind drops
+-- are many and small (96 triangles); over the cap the caller keeps its part look
+AbilityMeshes.KIND_CAP = {
+	rind = { full = 200, reduced = 80, off = 0 },
+} :: { [string]: { [string]: number } }
 AbilityMeshes.STATUS_PER = { full = 3, reduced = 1, off = 0 } :: { [string]: number }
 AbilityMeshes.STATUS_TARGETS = { full = 24, reduced = 10, off = 0 } :: { [string]: number }
 AbilityMeshes.LOW_MULT = 0.5
@@ -61,6 +68,7 @@ local missingAt: { [string]: number } = {}
 local pools: { [string]: { BasePart } } = {}
 local kindOf: { [BasePart]: string } = {}
 local live = 0
+local liveKind: { [string]: number } = {}
 local fx = "full"
 local lowSpec = false
 local folder: Folder? = nil
@@ -158,8 +166,22 @@ function AbilityMeshes.coneSize(r: number, arc: number): Vector3?
 	return Vector3.new(s.X * k * wide, math.max(0.15, s.Y * math.min(k, 3)), s.Z * k)
 end
 
+-- The cap for `kind`: its own KIND_CAP when it has one, else the shared CAP.
+function AbilityMeshes.capFor(kind: string): number
+	local kc = AbilityMeshes.KIND_CAP[kind]
+	if not kc then
+		return AbilityMeshes.cap()
+	end
+	local c = kc[fx] or 0
+	return if lowSpec then math.floor(c * AbilityMeshes.LOW_MULT) else c
+end
+
+local function liveOf(kind: string): number
+	return if AbilityMeshes.KIND_CAP[kind] then liveKind[kind] or 0 else live
+end
+
 function AbilityMeshes.get(kind: string, color: Color3, scale: number): BasePart?
-	if live >= AbilityMeshes.cap() or not AbilityMeshes.available(kind) then
+	if liveOf(kind) >= AbilityMeshes.capFor(kind) or not AbilityMeshes.available(kind) then
 		return nil
 	end
 	local pr = proto(kind) :: Proto
@@ -195,7 +217,11 @@ function AbilityMeshes.get(kind: string, color: Color3, scale: number): BasePart
 	part.Color = color
 	part.Transparency = 0
 	kindOf[part] = kind
-	live += 1
+	if AbilityMeshes.KIND_CAP[kind] then
+		liveKind[kind] = (liveKind[kind] or 0) + 1
+	else
+		live += 1
+	end
 	return part
 end
 
@@ -208,7 +234,11 @@ function AbilityMeshes.put(p: BasePart?)
 		return -- not ours, or already returned
 	end
 	kindOf[p] = nil
-	live = math.max(0, live - 1)
+	if AbilityMeshes.KIND_CAP[kind] then
+		liveKind[kind] = math.max(0, (liveKind[kind] or 0) - 1)
+	else
+		live = math.max(0, live - 1)
+	end
 	p.CFrame = PARK
 	p.Transparency = 1
 	local pool = pools[kind]
@@ -378,8 +408,8 @@ function AbilityMeshes.clear()
 	statusCount = 0
 end
 
-function AbilityMeshes.stats(): { live: number, statuses: number }
-	return { live = live, statuses = statusCount }
+function AbilityMeshes.stats(): { live: number, statuses: number, rind: number }
+	return { live = live, statuses = statusCount, rind = liveKind.rind or 0 }
 end
 
 return AbilityMeshes

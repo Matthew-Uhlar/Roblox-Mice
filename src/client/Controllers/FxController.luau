@@ -559,6 +559,13 @@ type Pickup = {
 	fromY: number,
 	fromZ: number,
 	target: number?,
+	-- (iteration 11, team Mesh) crystal drop look (Util/RindDrop): the vfx_rind
+	-- mesh (else the cheese block), its tier size, its age on the ground and a
+	-- take that waits for the drop to linger
+	mesh: boolean,
+	size: Vector3,
+	age: number,
+	waitFly: number,
 }
 local pickups: { [any]: Pickup } = {}
 local pickupCount = 0
@@ -756,7 +763,11 @@ end
 local function releasePickup(key: any)
 	local pk = pickups[key]
 	if pk then
-		putPart(pk.part)
+		if pk.mesh and V4.AM then
+			V4.AM.put(pk.part)
+		else
+			putPart(pk.part)
+		end
 		pickups[key] = nil
 		pickupCount -= 1
 	end
@@ -767,8 +778,20 @@ local function onPickup(ev: any)
 	if key == nil or pickups[key] or pickupCount >= CAP.pickups then
 		return
 	end
-	local p = getPart(Enum.PartType.Block, Vector3.new(0.9, 0.55, 0.9), COLORS.cheese, 0, false)
+	-- (iteration 11, team Mesh) a crystal in the drop's tier colour (Util/RindDrop)
+	local rgb, sc = V4.RindDrop.look(ev.xp)
+	local mesh = if V4.AM then V4.AM.get("rind", Color3.fromRGB(rgb[1], rgb[2], rgb[3]), 1.1 * sc) else nil
+	if mesh then
+		mesh.Material = Enum.Material.Glass
+		mesh.Reflectance = 0.2
+		mesh.Transparency = 0.05
+	end
+	local p = mesh or getPart(Enum.PartType.Block, Vector3.new(0.9, 0.55, 0.9), COLORS.cheese, 0, false)
 	pickups[key] = {
+		mesh = mesh ~= nil,
+		size = p.Size,
+		age = 0,
+		waitFly = 0,
 		part = p,
 		x = num(ev.x, 0),
 		z = num(ev.z, 0),
@@ -799,6 +822,8 @@ local function onPickupTaken(ev: any)
 	pk.t = 0
 	pk.fromX, pk.fromY, pk.fromZ = pk.x, 1 + V4.gy(pk.x, pk.z), pk.z
 	pk.target = by
+	-- (iteration 11) the drop lingers on the ground for a beat before it flies
+	pk.waitFly = V4.RindDrop.flyDelay(pk.age)
 end
 
 ----------------------------------------------------------------------
@@ -3729,6 +3754,88 @@ local function updateLoot(
 	return count
 end
 
+----------------------------------------------------------------------
+-- (iteration 11, team Mesh) ability-rank visuals: the cast Fx carries
+-- rk = { a, b } (the caster's two upgrade track levels, 0..6; missing = 0, 0).
+-- Upgraded casts get a more saturated, brighter colour, a taller glow column,
+-- more sparkles and extra pieces (echo ring, bloom, rising shards, crown) as
+-- the levels rise (Client/Util/RankFx). The ground ring keeps the true radius.
+----------------------------------------------------------------------
+V4.RankFx = require(Client.Util.RankFx)
+V4.RindDrop = require(Client.Util.RindDrop) -- (iteration 11) crystal ground drops
+
+V4.rankColor = function(color: Color3, a: number, b: number): Color3
+	local h, s, v = color:ToHSV()
+	return Color3.fromHSV(V4.RankFx.saturate(h, s, v, a, b))
+end
+
+-- Rising shards (vfx_bolt meshes, else neon slivers) on a ring of radius rr.
+V4.rankShards = function(x: number, z: number, rr: number, n: number, h: number, color: Color3, phase: number)
+	local list: { { p: BasePart, mesh: boolean, a: number } } = {}
+	for i = 0, n - 1 do
+		local a = phase + i / n * math.pi * 2
+		local mesh = if V4.AM then V4.AM.get("bolt", color, 0.9) else nil
+		local p = mesh or getPart(Enum.PartType.Block, Vector3.new(0.35, 1.6, 0.35), color, 0.2, true)
+		table.insert(list, { p = p, mesh = mesh ~= nil, a = a })
+	end
+	local life = 0.55
+	timed(life, nil, function(t)
+		local f = t / life
+		local y = 0.6 + h * math.sin(math.min(f * 1.4, 1) * math.pi / 2)
+		for _, e in list do
+			local cf = CFrame.new(x + math.cos(e.a) * rr, y, z + math.sin(e.a) * rr)
+				* CFrame.Angles(0, -e.a + f * 2, 0)
+			if e.mesh then
+				e.p.CFrame = cf * CFrame.Angles(math.pi / 2, 0, 0)
+			else
+				e.p.CFrame = cf
+			end
+			e.p.Transparency = 0.15 + 0.85 * math.max(0, (f - 0.5) / 0.5)
+		end
+	end, function()
+		for _, e in list do
+			if e.mesh and V4.AM then
+				V4.AM.put(e.p)
+			else
+				putPart(e.p)
+			end
+		end
+	end)
+end
+
+V4.rankFlourish = function(x: number, z: number, r: number, color: Color3, a: number, b: number)
+	local mode = State.gfx().fx
+	if mode == "off" then
+		return
+	end
+	local RF = V4.RankFx
+	local reduced = LOW or mode == "reduced"
+	local m = RF.sizeMult(a, b)
+	local extra = RF.extraPieces(a, b)
+	if reduced then
+		extra = math.min(extra, 2)
+	end
+	local rr = math.clamp(r, 2, 8)
+	local at = Vector3.new(x, 1.5, z)
+	column(x, z, rr * 0.3 * m, 5 * m, color, 0.45, 0.55)
+	Particles.burst("glint", at, math.floor((if reduced then 4 else 8) * RF.countMult(a, b)), color)
+	if extra >= 1 then -- an inner echo ring, a beat later
+		task.delay(0.12, function()
+			expandingDisc(x, z, r * 0.6, color, 0.45, 0.35)
+		end)
+	end
+	if extra >= 2 then -- a bright bloom at the centre
+		expandingBall(x, 1.5, z, rr * 0.35 * m, color, 0.35, 0.4)
+	end
+	if extra >= 3 then -- shards rising on a ring
+		V4.rankShards(x, z, rr * 0.55, if reduced then 3 else 5, 2.5 * m, color, 0)
+	end
+	if extra >= 4 then -- a crown: a second, higher ring of shards
+		V4.rankShards(x, z, rr * 0.3, if reduced then 3 else 4, 4.5 * m, color, math.pi / 4)
+		Particles.burst("boomShock", at, 1, color)
+	end
+end
+
 local handlers: { [string]: (any) -> () } = {
 	champ = onChamp,
 	-- iteration 6: the Tinkerphant's builds live in Controllers/BuildRenderer
@@ -4204,6 +4311,12 @@ local handlers: { [string]: (any) -> () } = {
 		end
 		local kind = tostring(ev.kind)
 		local color = ABILITY_COLORS[kind] or COLORS.cheese
+		-- (iteration 11, team Mesh) rank visuals (rk = { a, b }; missing = 0, 0)
+		local ra, rb = V4.RankFx.parse(ev.rk)
+		local ranked = ra + rb > 0
+		if ranked then
+			color = V4.rankColor(color, ra, rb)
+		end
 		if kind == "turret" or kind == "barricade" then
 			r = math.min(r, 4) -- the build's footprint, not its range / length
 		end
@@ -4213,7 +4326,7 @@ local handlers: { [string]: (any) -> () } = {
 			expandingDisc(x, z, r, color, 0.4, 0.3)
 		end
 		if kind == "burst" or kind == "field" then
-			expandingBall(x, 1, z, r * 0.6, color, 0.3, 0.5)
+			expandingBall(x, 1, z, r * 0.6 * V4.RankFx.sizeMult(ra, rb), color, 0.3, 0.5)
 		end
 		local id = tonumber(ev.id)
 		local dur = num(ev.dur, 0)
@@ -4224,6 +4337,9 @@ local handlers: { [string]: (any) -> () } = {
 			BotAnimator.cast(id, kind, dur) -- iter7 (team Mesh): per-kind cast pose
 		end
 		classAbilityFx(kind, x, z, r, color, ev)
+		if ranked and ev.x ~= nil and ev.z ~= nil and not V4.CLOAK[kind] and kind ~= "heat_end" then
+			V4.rankFlourish(x, z, r, color, ra, rb)
+		end
 		if kind == "dash" and ev.fromX ~= nil and ev.fromZ ~= nil then
 			-- Streak along the dash path.
 			local a = Vector3.new(num(ev.fromX, x), PROJ_Y - 1, num(ev.fromZ, z))
@@ -4371,7 +4487,12 @@ local function render(dt: number)
 	end
 
 	for key, pk in pickups do
-		if pk.flying then
+		pk.age += dt
+		if pk.flying and pk.waitFly > 0 then
+			pk.waitFly -= dt
+			pk.fromX, pk.fromY, pk.fromZ = pk.x, 1 + V4.gy(pk.x, pk.z), pk.z
+		end
+		if pk.flying and pk.waitFly <= 0 then
 			pk.t += dt
 			local f = math.min(pk.t / 0.25, 1)
 			local root = if pk.target then characterRoot(pk.target) else nil
@@ -4382,7 +4503,7 @@ local function render(dt: number)
 				releasePickup(key)
 				continue
 			end
-			pk.part.Size = Vector3.new(0.9, 0.55, 0.9) * (1 - 0.55 * f) -- v4 crumb vacuum shrink
+			pk.part.Size = pk.size * (1 - 0.55 * f) -- v4 crumb vacuum shrink
 			local tp = root.Position
 			local e = f * f
 			local x = pk.fromX + (tp.X - pk.fromX) * e
@@ -4394,11 +4515,23 @@ local function render(dt: number)
 		else
 			count += 1
 			moveParts[count] = pk.part
-			moveCFrames[count] = CFrame.new(
-				pk.x,
-				V4.gy(pk.x, pk.z) + 0.8 + math.sin(now * 4 + pk.phase) * 0.25,
-				pk.z
-			) * CFrame.Angles(0, now * 3 + pk.phase, math.rad(15))
+			if pk.mesh then
+				-- (iteration 11) the crystal pops out, lands upright and lingers with a
+				-- slow turn and a gentle bob (Util/RindDrop)
+				local hop, landed = V4.RindDrop.hop(pk.age)
+				local lift = pk.size.Y * 0.5 + 0.1 + hop
+				if landed then
+					lift += V4.RindDrop.bob(now, pk.phase) + V4.RindDrop.BOB
+				end
+				moveCFrames[count] = CFrame.new(pk.x, V4.gy(pk.x, pk.z) + lift, pk.z)
+					* CFrame.Angles(0, now * 1.2 + pk.phase, 0)
+			else
+				moveCFrames[count] = CFrame.new(
+					pk.x,
+					V4.gy(pk.x, pk.z) + 0.8 + math.sin(now * 4 + pk.phase) * 0.25,
+					pk.z
+				) * CFrame.Angles(0, now * 3 + pk.phase, math.rad(15))
+			end
 		end
 	end
 

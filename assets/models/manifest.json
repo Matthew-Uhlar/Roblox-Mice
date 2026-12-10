@@ -1456,5 +1456,11 @@
     "path": "meshes/mouse_crumb_slinger_v2.glb",
     "type": "Model",
     "description": "Trunkfall mouse mesh mouse_crumb_slinger_v2 (procedural, scripts/make-meshes.py)"
+  },
+  {
+    "name": "vfx_rind",
+    "path": "meshes/vfx_rind.glb",
+    "type": "Model",
+    "description": "Trunkfall vfx mesh vfx_rind (procedural, scripts/make-meshes.py)"
   }
 ]

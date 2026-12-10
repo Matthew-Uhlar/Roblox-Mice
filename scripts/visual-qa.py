@@ -443,11 +443,14 @@ def check_heroes(scene):
     t0 = time.time()
     rows = []
     for rec in scene.get("heroes", []):
-        subj = f"{rec['class']}" + (f" ({rec['kind']} {rec['skin']})" if rec["kind"] == "asc" else " (Herd Suit)")
+        if rec["kind"] == "suitskin":
+            subj = f"{rec['class']} / {rec['skin']} (Herd Suit)"
+        else:
+            subj = f"{rec['class']}" + (f" ({rec['kind']} {rec['skin']})" if rec["kind"] == "asc" else " (Herd Suit)")
         SCENES_DATA[subj] = rec
         s = float(rec.get("scale") or 1)
         for view in ("mesh", "parts"):
-            r = check_assembly(subj, rec["parts"], view, s)
+            r = check_assembly(subj, rec["parts"], view, s, rec.get("attach"))
             rows.append((subj, view, r))
     for rec in scene.get("avatars", []):
         subj = f"{rec['class']} / {rec.get('skin') or 'default'} (avatar)"
@@ -1009,7 +1012,7 @@ def main():
         print(f"visual-qa: meshes  {len(names)} models in {timings['meshes']:.1f} s")
     if scene and "heroes" in only:
         timings["heroes"], rows = check_heroes(scene)
-        meta["heroes"] = (f"{len(scene.get('heroes', []))} Herd Suits (mesh + Classic look, incl. Ascension looks), "
+        meta["heroes"] = (f"{len(scene.get('heroes', []))} Herd Suits (mesh + Classic look, incl. Ascension looks and skin accessories), "
                           f"{len(scene.get('avatars', []))} class x skin avatars")
         print(f"visual-qa: heroes  {len(rows)} looks in {timings['heroes']:.1f} s")
     if scene and "ground" in only:

@@ -292,6 +292,21 @@ if not only or only == "heroes" then
 			m:Destroy()
 		end
 
+		-- (iteration 11) class x skin on the Herd Suit: the skin accessory on the elephant
+		for _, skin in ClassSkins.LIST do
+			local m = BotModel.build(
+				{ id = 0, name = skin.id, classId = skin.classId, skinId = skin.id },
+				1,
+				{ suit = true }
+			)
+			local rec = export(m, "suitskin", skin.classId, skin.id)
+			rec.scale = m:GetAttribute("RigScale")
+			local _, attach = ClassGear.accessoryOf(skin.id)
+			rec.attach = attach
+			table.insert(scene.heroes, rec)
+			m:Destroy()
+		end
+
 		-- class x skin on the R15 stand-in (HeroDecor's avatar path wears the accessory)
 		local R15 = {
 			{ "HumanoidRootPart", { 2, 2, 1 }, { 0, 3, 0 }, 1 },

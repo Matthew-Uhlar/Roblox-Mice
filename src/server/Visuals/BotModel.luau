@@ -136,7 +136,38 @@ end
 -- Builds the elephant body into `m` (chibi proportions: big round head, flappy
 -- ears, glossy eyes with two highlights, a curled trunk holding the class
 -- weapon, stubby rounded legs). Returns the head part.
-local function body(m: Model, colors: any, sash: Color3, classId: string, desat: boolean): BasePart
+-- (iteration 11, team Mesh) class back items that sat ~0.25 studs above the
+-- saddle (visual QA "gear floating"): their back anchor drops this much.
+local BACK_DROP: { [string]: number } = { le_fante = 0.16, filet = 0.16, fizzante = 0.16 }
+
+-- (iteration 11, team Mesh) the skin accessory's anchors on the elephant, in
+-- ClassGear's conventions (HeroDecor's R15 anchors): top / face as the class
+-- hat / face gear, back as the class back item (-Z into the back), neck at the
+-- head-body join with +Y along the neck toward the head and -Z to the throat.
+BotModel.ACC_ANCHORS = {
+	top = CF(0, 7.35, -2.95),
+	face = CF(0, 5.55, -5.0),
+	back = CF(0, 5.7, 1.8) * ANG(rad(-90), 0, 0),
+	neck = CF(0, 4.55, -1.75) * ANG(rad(-60), 0, 0),
+}
+BotModel.ACC_SCALE = { top = 3.0, face = 3.0, back = 2.6, neck = 3.0 }
+
+local function body(
+	m: Model,
+	colors: any,
+	sash: Color3,
+	classId: string,
+	desat: boolean,
+	skinId: string?
+): BasePart
+	-- the skin accessory (Config/ClassSkins.ACCESSORIES), placed like HeroDecor's
+	-- avatar path: head / aura replace the class hat, face replaces the face
+	-- gear, back / neck add to the back item
+	local accId, attach = ClassGear.accessoryOf(skinId)
+	local A, AS = BotModel.ACC_ANCHORS, BotModel.ACC_SCALE
+	local function accessory(scaleKey: string): { BasePart }
+		return if accId then ClassGear.accessory(m, A, AS[scaleKey], accId, colors) else {}
+	end
 	local skin = if desat then SKIN else colors.body:Lerp(SKIN, 0.55)
 	local dark = skin:Lerp(SKIN_DARK, 0.6)
 	local light = skin:Lerp(rgb(255, 255, 255), 0.12)
@@ -194,8 +225,14 @@ local function body(m: Model, colors: any, sash: Color3, classId: string, desat:
 		)
 	)
 	grab(Build.ball(m, 0.75, CF(0, 3.65, -2.05), colors.trim, M.Metal, { name = "Buckle", shadow = false }))
-	for _, p in ClassGear.back(m, CF(0, 5.7, 1.8) * ANG(rad(-90), 0, 0), 2.6, classId, colors) do
+	local drop = BACK_DROP[classId] or 0
+	for _, p in ClassGear.back(m, CF(0, 5.7 - drop, 1.8) * ANG(rad(-90), 0, 0), 2.6, classId, colors) do
 		grab(p)
+	end
+	if attach == "back" or attach == "neck" then
+		for _, p in accessory(attach) do
+			grab(p)
+		end
 	end
 	bone("body")
 	-- tail with a tuft
@@ -283,10 +320,16 @@ local function body(m: Model, colors: any, sash: Color3, classId: string, desat:
 		grab(Build.ucyl(m, 1.1, 0.36, tk * CF(0, 0.5, 0), TUSK, M.Marble, { name = "Tusk" }))
 		grab(Build.ball(m, 0.34, tk * CF(0, 1.05, 0), TUSK, M.Marble, { name = "TuskTip", shadow = false }))
 	end
-	for _, p in ClassGear.hat(m, CF(0, 7.35, -2.95), 3.0, classId, colors) do
+	local hatParts = if attach == "head" or attach == "aura"
+		then accessory("top")
+		else ClassGear.hat(m, A.top, AS.top, classId, colors)
+	for _, p in hatParts do
 		grab(p)
 	end
-	for _, p in ClassGear.face(m, CF(0, 5.55, -5.0), 3.0, classId, colors) do
+	local faceParts = if attach == "face"
+		then accessory("face")
+		else ClassGear.face(m, A.face, AS.face, classId, colors)
+	for _, p in faceParts do
 		grab(p)
 	end
 	bone("head")
@@ -423,7 +466,7 @@ function BotModel.build(spec: Spec, squad: number?, opts: { showcase: boolean?, 
 
 	local colors = ClassGear.colors(spec.classId, spec.skinId)
 	local sash = squadColor(squad) or colors.accent
-	local head = body(model, colors, sash, spec.classId, not showcase)
+	local head = body(model, colors, sash, spec.classId, not showcase, spec.skinId)
 	-- iteration 8 (team Mesh): hero_elephant mesh pieces on the same bones
 	if MeshSuit then
 		pcall(MeshSuit.body, model)

@@ -518,7 +518,96 @@ class Model:
             if n is None:
                 n = trimesh.Trimesh(v, f, process=False).vertex_normals.copy()
             parts.append((color, v, f, n, piece))
-        return Built(self, parts)
+        return Built(self, cull_hidden(parts, self.name))
+
+
+def _winding(P, T):
+    """Generalised winding number of points P (n,3) w.r.t. triangles T (m,3,3)."""
+    out = np.zeros(len(P))
+    if len(P) == 0 or len(T) == 0:
+        return out
+    step = max(1, int(1_500_000 // max(1, len(T))))
+    for i in range(0, len(P), step):
+        p = P[i:i + step, None, :]
+        a, b, c = T[None, :, 0] - p, T[None, :, 1] - p, T[None, :, 2] - p
+        la, lb, lc = np.linalg.norm(a, axis=2), np.linalg.norm(b, axis=2), np.linalg.norm(c, axis=2)
+        det = np.einsum("ijk,ijk->ij", a, np.cross(b, c))
+        div = la * lb * lc + np.einsum("ijk,ijk->ij", a, b) * lc + np.einsum("ijk,ijk->ij", b, c) * la + np.einsum("ijk,ijk->ij", c, a) * lb
+        out[i:i + step] = np.arctan2(det, div).sum(1) / (2 * math.pi)
+    return out
+
+
+CULL_VISIBLE = 0.02  # a shell with less of its surface outside the rest of its piece is dropped
+
+
+def cull_hidden(parts, name=""):
+    """(iteration 11) Drops shells (connected components) buried inside the
+    other geometry of the SAME animation piece: they can never be seen (the
+    piece moves as one), so they only cost triangles (visual QA "buried
+    detail"). A piece always keeps at least its largest shell. Shells hidden
+    by another piece are kept (a pose can reveal them)."""
+    comps = []  # (part index, face index array, tris (k,3,3), area)
+    for pi, (color, v, f, n, piece) in enumerate(parts):
+        mm = trimesh.Trimesh(v, f, process=False)
+        mm.merge_vertices(merge_tex=True, merge_norm=True)
+        labels = trimesh.graph.connected_component_labels(mm.face_adjacency, node_count=len(mm.faces))
+        for lab in np.unique(labels):
+            idx = np.nonzero(labels == lab)[0]
+            T = v[f[idx]]
+            area = float(np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1).sum() / 2)
+            comps.append((pi, idx, T, area, piece))
+    by_piece: dict = {}
+    for ci, c in enumerate(comps):
+        by_piece.setdefault(c[4], []).append(ci)
+    drop = set()
+    rng = np.random.default_rng(7)
+    for piece, cis in by_piece.items():
+        if len(cis) < 2:
+            continue
+        keep_big = max(cis, key=lambda ci: comps[ci][3])
+        for ci in cis:
+            if ci == keep_big:
+                continue
+            _, idx, T, area, _ = comps[ci]
+            if area <= 0:
+                continue
+            k = int(np.clip(len(T) * 2, 24, 160))
+            a = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1)
+            sel = rng.choice(len(T), size=k, p=a / a.sum())
+            u, w = rng.random(k), rng.random(k)
+            fl = u + w > 1
+            u[fl], w[fl] = 1 - u[fl], 1 - w[fl]
+            t = T[sel]
+            P = t[:, 0] + (t[:, 1] - t[:, 0]) * u[:, None] + (t[:, 2] - t[:, 0]) * w[:, None]
+            others = [comps[cj][2] for cj in cis if cj != ci and cj not in drop]
+            if not others:
+                continue
+            W = _winding(P, np.concatenate(others))
+            if float((np.abs(W) < 0.5).mean()) < CULL_VISIBLE:
+                drop.add(ci)
+    if not drop:
+        return parts
+    out = []
+    culled = 0
+    for pi, (color, v, f, n, piece) in enumerate(parts):
+        gone = [comps[ci][1] for ci in drop if comps[ci][0] == pi]
+        if not gone:
+            out.append((color, v, f, n, piece))
+            continue
+        mask = np.ones(len(f), bool)
+        for idx in gone:
+            mask[idx] = False
+        culled += int((~mask).sum())
+        if not mask.any():
+            continue
+        f2 = f[mask]
+        used = np.unique(f2)
+        remap = np.full(len(v), -1, dtype=np.int64)
+        remap[used] = np.arange(len(used))
+        out.append((color, v[used], remap[f2], n[used], piece))
+    if name:
+        print(f"  {name}: culled {culled} hidden triangles ({len(drop)} shells)")
+    return out
 
 
 class Built:

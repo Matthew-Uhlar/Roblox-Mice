@@ -131,7 +131,7 @@ local THEMES: { [string]: { Kind } } = {
 			V3(1.8, 1.8, 1.8),
 			{ rgb(245, 250, 255), rgb(230, 240, 252) },
 			M.Snow,
-			-0.5
+			-0.25 -- (iteration 11) was -0.5: visual QA "buried" (over 40% under)
 		),
 		kind(
 			K.Block,
@@ -139,7 +139,7 @@ local THEMES: { [string]: { Kind } } = {
 			V3(0.5, 1.3, 0.6),
 			{ rgb(170, 215, 245), rgb(200, 235, 255) },
 			M.Ice,
-			0.35
+			-0.05 -- (iteration 11) was 0.35: floated (blocks sit with their base on y)
 		),
 		PEBBLE({ rgb(110, 120, 140), rgb(150, 160, 180) }),
 	},
@@ -178,7 +178,7 @@ local THEMES: { [string]: { Kind } } = {
 			V3(0.4, 1.0, 0.5),
 			{ rgb(150, 210, 255), rgb(190, 160, 255) },
 			M.Neon,
-			0.25,
+			-0.05, -- (iteration 11) was 0.25 (floating)
 			true
 		),
 		PEBBLE({ rgb(160, 165, 190) }),
@@ -198,7 +198,7 @@ local THEMES: { [string]: { Kind } } = {
 			V3(0.2, 1.5, 0.2),
 			{ rgb(60, 150, 90), rgb(80, 170, 100) },
 			M.SmoothPlastic,
-			0.4
+			-0.05 -- (iteration 11) was 0.4 (floating)
 		), -- kelp
 		PEBBLE({ rgb(150, 170, 175), rgb(110, 130, 140) }),
 	},
@@ -237,7 +237,7 @@ local ACCENTS: { [string]: Kind } = {
 		V3(2.4, 2.4, 2.4),
 		{ rgb(200, 186, 160), rgb(180, 165, 140) },
 		M.Sandstone,
-		-0.4
+		-0.2 -- (iteration 11) was -0.4 (buried)
 	),
 	tundra = kind(
 		K.Block,
@@ -245,7 +245,7 @@ local ACCENTS: { [string]: Kind } = {
 		V3(1.3, 3.0, 1.3),
 		{ rgb(170, 215, 245), rgb(200, 235, 255) },
 		M.Ice,
-		0.6
+		-0.05 -- (iteration 11) was 0.6 (floating)
 	),
 	volcano = kind(
 		K.Ball,
@@ -270,7 +270,7 @@ local ACCENTS: { [string]: Kind } = {
 		V3(1.0, 2.6, 1.0),
 		{ rgb(150, 210, 255), rgb(190, 160, 255) },
 		M.Neon,
-		0.5,
+		-0.05, -- (iteration 11) was 0.5 (floating)
 		true
 	),
 	ocean = kind(

@@ -86,7 +86,8 @@ end
 -- Per boss, per clip: the pieces that swing (Rig.BOSS_TELE[id] otherwise).
 BossAnim.BOSS = {
 	giant_tree = {
-		slam = { armL = e("z", 1.1, -1.4), armR = e("z", -1.1, 1.4), extra = e("x", -0.2, 0.25) },
+		-- (iteration 11) strike 1.4 -> 1.1: the raised branches went through the canopy
+		slam = { armL = e("z", 1.1, -1.1), armR = e("z", -1.1, 1.1), extra = e("x", -0.2, 0.25) },
 		charge = { armL = e("x", 0.6, -1.0), armR = e("x", 0.6, -1.0), extra = e("x", -0.15, 0.2) },
 		volley = { armR = e("x", 1.2, -1.5), extra = e("y", 0.3, -0.5) },
 		summon = { armL = e("z", 1.3, 0.2), armR = e("z", -1.3, -0.2), extra = e("y", 0.4, 0.8) },
