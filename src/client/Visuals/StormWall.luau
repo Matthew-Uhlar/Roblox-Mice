@@ -16,18 +16,32 @@
 -- the circle. Payload times are optional: with no close window the wall sits
 -- at `r`. Panels are anchored, non-colliding and non-queryable; only the arc
 -- within VISIBLE_ARC studs of the camera is drawn at full detail.
+--
+-- Iteration 11 (visuals only): the wall is taller and hot orange with the
+-- animated ForceField shimmer, a bright Neon line where it meets the floor,
+-- light streaks rising up the arc nearest the camera, a dashed ground ring
+-- at the next circle (toR) while it is smaller, and a red screen-edge
+-- vignette that starts within VisualCues.STORM_BAND studs of the wall and
+-- pulses hard outside it. All client-side, pooled and parked when unused.
 
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+
+local VisualCues = require(script.Parent.Parent.Util.VisualCues)
 
 local StormWall = {}
 
 StormWall.SEGMENTS = 48
 StormWall.SEGMENTS_LOW = 28
-StormWall.HEIGHT = 34
+StormWall.HEIGHT = 46
 StormWall.EMITTERS = 5
+StormWall.STREAKS = 6 -- rising light streaks on the near arc (not on low spec)
 StormWall.CHEESE = Color3.fromRGB(255, 196, 64)
 StormWall.CHEESE_DARK = Color3.fromRGB(230, 140, 30)
+StormWall.HOT = Color3.fromRGB(255, 92, 24) -- the wall itself: saturated hot orange
+StormWall.LINE = Color3.fromRGB(255, 236, 110) -- ground line: near-white yellow
+StormWall.NEXT = Color3.fromRGB(255, 255, 255) -- next-circle dashes
+StormWall.DANGER = Color3.fromRGB(220, 28, 18) -- screen-edge vignette
 StormWall.TINT = Color3.fromRGB(255, 214, 150)
 
 local PARK = CFrame.new(0, -5000, 0)
@@ -49,6 +63,10 @@ local folder: Folder? = nil
 local panels: { BasePart } = {}
 local drips: { BasePart } = {}
 local emitters: { BasePart } = {}
+local lines: { BasePart } = {}
+local streaks: { BasePart } = {}
+local dashes: { BasePart } = {}
+local danger = 0
 local cc: ColorCorrectionEffect? = nil
 local vignette: ScreenGui? = nil
 local vignetteFrame: Frame? = nil
@@ -131,14 +149,33 @@ local function ensureParts()
 	end
 	local n = if low then StormWall.SEGMENTS_LOW else StormWall.SEGMENTS
 	for i = 1, n do
-		local p = part(Enum.PartType.Block, StormWall.CHEESE, Enum.Material.Glass, 0.55)
+		-- ForceField renders an animated scrolling shimmer by itself: no
+		-- per-frame texture writes
+		local p = part(Enum.PartType.Block, StormWall.HOT, Enum.Material.ForceField, 0)
 		p.Name = "MeltPanel"
-		p.Reflectance = 0.05
 		panels[i] = p
 		-- a melting lip: neon cheese blobs hanging off the top edge
-		local d = part(Enum.PartType.Ball, StormWall.CHEESE_DARK, Enum.Material.Neon, 0.25)
+		local d = part(Enum.PartType.Ball, StormWall.CHEESE_DARK, Enum.Material.Neon, 0.1)
 		d.Name = "MeltDrip"
 		drips[i] = d
+		-- the bright line where the wall meets the floor
+		local l = part(Enum.PartType.Block, StormWall.LINE, Enum.Material.Neon, 0)
+		l.Name = "MeltLine"
+		lines[i] = l
+	end
+	for i = 1, if low then VisualCues.DASHES_LOW else VisualCues.DASHES do
+		local d = part(Enum.PartType.Block, StormWall.NEXT, Enum.Material.Neon, 0.2)
+		d.Name = "MeltNext"
+		d.Size = Vector3.new(4.5, 0.25, 0.9)
+		dashes[i] = d
+	end
+	if not low then
+		for i = 1, StormWall.STREAKS do
+			local s = part(Enum.PartType.Block, StormWall.LINE, Enum.Material.Neon, 0.35)
+			s.Name = "MeltStreak"
+			s.Size = Vector3.new(0.7, 9, 0.7)
+			streaks[i] = s
+		end
 	end
 	if not low then
 		for i = 1, StormWall.EMITTERS do
@@ -189,17 +226,25 @@ local function ensureScreen()
 	g.Enabled = false
 	local f = Instance.new("Frame")
 	f.Size = UDim2.fromScale(1, 1)
-	f.BackgroundColor3 = StormWall.CHEESE_DARK
+	f.BackgroundColor3 = StormWall.DANGER
 	f.BorderSizePixel = 0
 	f.BackgroundTransparency = 0
 	local grad = Instance.new("UIGradient")
 	grad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(0.18, 0.92),
-		NumberSequenceKeypoint.new(0.82, 0.92),
-		NumberSequenceKeypoint.new(1, 0.45),
+		NumberSequenceKeypoint.new(0, 0.2),
+		NumberSequenceKeypoint.new(0.16, 0.95),
+		NumberSequenceKeypoint.new(0.84, 0.95),
+		NumberSequenceKeypoint.new(1, 0.2),
 	})
 	grad.Parent = f
+	-- a second, vertical pass so the top and bottom edges glow too
+	local f2 = f:Clone()
+	local g2 = f2:FindFirstChildOfClass("UIGradient")
+	if g2 then
+		g2.Rotation = 90
+	end
+	f2.Parent = f
+	f2.Size = UDim2.fromScale(1, 1)
 	f.Parent = g
 	g.Parent = pg
 	vignette = g
@@ -238,8 +283,10 @@ local function hide()
 	for _, p in panels do
 		p.CFrame = PARK
 	end
-	for _, d in drips do
-		d.CFrame = PARK
+	for _, list in { drips, lines, streaks, dashes } do
+		for _, d in list do
+			d.CFrame = PARK
+		end
 	end
 	for _, e in emitters do
 		e.CFrame = PARK
@@ -263,7 +310,7 @@ function StormWall.step(dt: number, hero: Vector3?, focus: Vector3?)
 	end
 	local t = serverNow() + p.clockOffset
 	local R = StormWall.radiusAt(p, t)
-	lastState = { cx = p.cx, cz = p.cz, r = R, toR = p.toR, outside = outside, dps = p.dps }
+	lastState = { cx = p.cx, cz = p.cz, r = R, toR = p.toR, outside = outside, dps = p.dps, danger = danger }
 	local clock = os.clock()
 	local n = #panels
 	local H = StormWall.HEIGHT
@@ -276,6 +323,9 @@ function StormWall.step(dt: number, hero: Vector3?, focus: Vector3?)
 		end
 		for _, d in drips do
 			d.Size = Vector3.one * math.clamp(w * 0.35, 1.6, 5)
+		end
+		for _, l in lines do
+			l.Size = Vector3.new(w, 0.35, 1.4)
 		end
 	end
 	local parts: { BasePart } = {}
@@ -292,9 +342,40 @@ function StormWall.step(dt: number, hero: Vector3?, focus: Vector3?)
 		local sag = math.sin(clock * 0.9 + i * 1.7) * wob
 		table.insert(parts, drips[i])
 		table.insert(cfs, look * CFrame.new(0, H / 2 - 1.2 + sag, 0))
+		if lines[i] then
+			table.insert(parts, lines[i])
+			table.insert(cfs, look * CFrame.new(0, -H / 2 + 1.2, 0))
+		end
 	end
-	-- ground edge particles on the arc nearest the camera
+	-- next circle: a dashed white ground ring while it is still smaller
+	local nd = #dashes
+	if nd > 0 then
+		local showNext = p.toR > 0 and p.toR < R - 1
+		local used = if showNext then VisualCues.dashCount(p.toR, low) else 0
+		for i = 1, nd do
+			local d = dashes[i]
+			local cf = PARK
+			if i <= used then
+				local a = (i - 0.5) / used * math.pi * 2 + clock * 0.05
+				local pos = Vector3.new(p.cx + math.cos(a) * p.toR, 0.25, p.cz + math.sin(a) * p.toR)
+				cf = CFrame.lookAt(pos, Vector3.new(p.cx, 0.25, p.cz)) -- local X = tangent
+			end
+			table.insert(parts, d)
+			table.insert(cfs, cf)
+		end
+	end
+	-- ground edge particles and rising light streaks on the arc nearest the camera
 	local fx = focus or hero
+	if fx and #streaks > 0 then
+		local base = math.atan2(fx.Z - p.cz, fx.X - p.cx)
+		for i, s in streaks do
+			local a = base + (i - (#streaks + 1) / 2) * (16 / math.max(R, 16))
+			local y = VisualCues.scroll(clock + i * 1.37, 14, H + 6) - 4
+			local pos = Vector3.new(p.cx + math.cos(a) * (R - 0.6), y, p.cz + math.sin(a) * (R - 0.6))
+			table.insert(parts, s)
+			table.insert(cfs, CFrame.new(pos))
+		end
+	end
 	if fx and #emitters > 0 then
 		local base = math.atan2(fx.Z - p.cz, fx.X - p.cx)
 		for i, e in emitters do
@@ -312,12 +393,15 @@ function StormWall.step(dt: number, hero: Vector3?, focus: Vector3?)
 
 	-- outside tint
 	local out = false
+	local want = 0
 	if hero then
 		local dx, dz = hero.X - p.cx, hero.Z - p.cz
 		out = dx * dx + dz * dz > R * R
+		want = VisualCues.stormDanger(math.sqrt(dx * dx + dz * dz), R)
 	end
 	outside = out
 	outsideT = math.clamp(outsideT + (if out then dt * 3 else -dt * 3), 0, 1)
+	danger += math.clamp(want - danger, -dt * 3, dt * 3)
 	ensureScreen()
 	if cc then
 		cc.Enabled = outsideT > 0.01
@@ -326,9 +410,14 @@ function StormWall.step(dt: number, hero: Vector3?, focus: Vector3?)
 		cc.Contrast = 0.08 * outsideT
 	end
 	if vignette and vignetteFrame then
-		vignette.Enabled = outsideT > 0.01
-		local pulse = 0.5 + 0.5 * math.sin(clock * 5)
-		vignetteFrame.BackgroundTransparency = 1 - outsideT * (0.55 + 0.25 * pulse)
+		vignette.Enabled = danger > 0.01
+		local pulse = 0.5 + 0.5 * math.sin(clock * (if out then 6 else 3.5))
+		local tr = 1 - danger * (0.6 + 0.3 * pulse)
+		vignetteFrame.BackgroundTransparency = tr
+		local inner = vignetteFrame:FindFirstChildOfClass("Frame")
+		if inner then
+			inner.BackgroundTransparency = tr
+		end
 	end
 end
 
@@ -336,11 +425,17 @@ function StormWall.isOutside(): boolean
 	return outside
 end
 
+-- 0 (safe) .. 1 (outside): drives the red edge vignette (VisualCues.stormDanger).
+function StormWall.danger(): number
+	return danger
+end
+
 function StormWall.clear()
 	current = nil
 	lastState = nil
 	outside = false
 	outsideT = 0
+	danger = 0
 	hide()
 end
 
@@ -353,6 +448,9 @@ function StormWall.destroy()
 	table.clear(panels)
 	table.clear(drips)
 	table.clear(emitters)
+	table.clear(lines)
+	table.clear(streaks)
+	table.clear(dashes)
 	if cc then
 		cc:Destroy()
 		cc = nil

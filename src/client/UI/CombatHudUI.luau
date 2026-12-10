@@ -6,9 +6,13 @@
 --                   (State "storm"; the ring itself is drawn by UI/MinimapUI)
 --   melt warning    upper centre, pulsing red: you are outside the safe circle
 --   Herd Call       upper centre: "back in 0:12" (State "redeploy" {untilT})
---   objective arrow a small gold arrow around the screen centre pointing at
---                   the next goal (gate > boss > nearest champion > POI >
---                   safe zone; Util/HudMath.objective over State.marks())
+--   objective arrow a big glowing gold arrow orbiting the screen centre (clear
+--                   of the hero) pointing at the next goal (gate > boss >
+--                   nearest champion > POI > safe zone; Util/HudMath.objective
+--                   over State.marks()), pulsing and nudging toward it, with a
+--                   "Champion · 84m" chip beyond it; plus a pin that sits on the
+--                   goal when it is on screen or on the screen edge when it is
+--                   not (iteration 11, Util/VisualCues)
 --   damage vignette red screen edges: a flash on each HP drop, a pulse below
 --                   30% HP, held while downed (own ScreenGui, full screen)
 --   kill streak     mid-left "×12 STOMP!" from Fx `die` near your hero; resets
@@ -38,6 +42,7 @@ local Remotes = require(Client.Util.Remotes)
 local State = require(Client.Controllers.State)
 local Defs = require(Client.Util.Defs)
 local LadderModel = require(Client.Util.LadderModel)
+local VisualCues = require(Client.Util.VisualCues)
 
 local CombatHudUI = {}
 
@@ -57,6 +62,7 @@ local HOLD_PICK = 0.25 -- seconds: a longer G press picks on release
 
 local screen: any = nil
 local vignetteGui: ScreenGui? = nil
+local objectiveGui: ScreenGui? = nil
 local unsubs: { () -> () } = {}
 local conns: { any } = {}
 local markerFolder: Folder? = nil
@@ -296,33 +302,92 @@ function CombatHudUI.init()
 	------------------------------------------------------------------
 	-- Objective arrow (orbits the screen centre, where the camera keeps you)
 	------------------------------------------------------------------
+	-- iteration 11: ~1.9x bigger, bright gold on a dark outline with a soft
+	-- glow copy behind it; the label chip sits beyond the arrow (away from
+	-- the hero) and the whole thing breathes (VisualCues.pulse / bob)
+	local ARROW = math.floor(K.arrow * 1.9)
+	local ARROW_TEXT = K.arrowText + 6
+	local OBJ_GOLD = Color3.fromRGB(255, 222, 40)
 	local arrowHolder = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(K.arrow, K.arrow),
+		Size = UDim2.fromOffset(ARROW, ARROW),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = root,
 	}) :: Frame
-	local arrow = Theme.label({
-		Size = UDim2.fromScale(1, 1),
-		TextSize = K.arrow,
-		TextColor3 = C.gold,
+	local arrowScale = make("UIScale", { Parent = arrowHolder }) :: UIScale
+	local arrowGlow = Theme.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.3, 1.3),
+		TextSize = math.floor(ARROW * 1.3),
+		TextColor3 = Color3.fromRGB(255, 246, 170),
 		Text = "▲",
-		TextTransparency = 0.15,
+		TextTransparency = 0.55,
 		Parent = arrowHolder,
 	})
-	Theme.textStroke(C.brownDark, 2).Parent = arrow
-	local arrowLabel = Theme.label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, 0),
-		Size = UDim2.fromOffset(150, K.arrowText + 4),
-		TextSize = K.arrowText,
+	local glowStroke = Theme.textStroke(Color3.fromRGB(255, 190, 40), 8)
+	glowStroke.Transparency = 0.6
+	glowStroke.Parent = arrowGlow
+	local arrow = Theme.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		TextSize = ARROW,
+		TextColor3 = OBJ_GOLD,
+		Text = "▲",
+		Parent = arrowHolder,
+	})
+	Theme.textStroke(C.brownDark, 3.5).Parent = arrow
+	local arrowLabel = Theme.badge("", C.shade, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(0, ARROW_TEXT + 10),
+		TextSize = ARROW_TEXT,
 		TextColor3 = C.goldLight,
-		TextWrapped = false,
-		Parent = arrowHolder,
+		BackgroundTransparency = 0.2,
+		Visible = false,
+		Parent = root,
 	})
-	Theme.textStroke(C.shade, 1.5).Parent = arrowLabel
+	Theme.stroke(OBJ_GOLD, 2).Parent = arrowLabel
+
+	-- Objective pin: viewport-space (own gui, no UIScale) so WorldToViewportPoint
+	-- maps 1:1. On screen it hovers over the goal pointing down; off screen it
+	-- rides the edge pointing out toward the goal.
+	local og = make("ScreenGui", {
+		Name = "TrunkfallObjective",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.None,
+		DisplayOrder = 11,
+		Parent = Players.LocalPlayer:WaitForChild("PlayerGui"),
+	}) :: ScreenGui
+	objectiveGui = og
+	local PIN = if Device.hasTouch() then 46 else 40
+	local pin = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(PIN, PIN),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = og,
+	}) :: Frame
+	local pinArrow = Theme.label({
+		Size = UDim2.fromScale(1, 1),
+		TextSize = PIN,
+		TextColor3 = OBJ_GOLD,
+		Text = "▲",
+		Parent = pin,
+	})
+	Theme.textStroke(C.brownDark, 3).Parent = pinArrow
+	local pinLabel = Theme.badge("", C.shade, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(0, 26),
+		TextSize = if Device.hasTouch() then 17 else 16,
+		TextColor3 = C.goldLight,
+		BackgroundTransparency = 0.2,
+		Parent = pin,
+	})
+	Theme.stroke(OBJ_GOLD, 1.5).Parent = pinLabel
 
 	------------------------------------------------------------------
 	-- Ping wheel
@@ -827,6 +892,8 @@ function CombatHudUI.init()
 				specBar.Visible = false
 				streak.Visible = false
 				arrowHolder.Visible = false
+				arrowLabel.Visible = false
+				pin.Visible = false
 				if wheel.Visible then
 					closeWheel()
 				end
@@ -853,9 +920,17 @@ function CombatHudUI.init()
 				stormPill.BackgroundColor3 = if st.phase == "closing"
 					then Color3.fromRGB(150, 40, 28)
 					else C.rind
-				warn.Visible = st.outside and not watching
-				if st.outside then
-					warn.TextTransparency = 0.15 + 0.25 * (0.5 + 0.5 * math.sin(nowC * 8))
+				-- iteration 11: also warn inside the last few studs before the wall
+				local level = VisualCues.stormDanger(st.dist, st.radius)
+				local line = VisualCues.stormWarnText(level, st.outside)
+				warn.Visible = line ~= nil and not watching
+				if line then
+					warn.Text = line
+					warn.TextColor3 = if st.outside
+						then Color3.fromRGB(255, 96, 80)
+						else Color3.fromRGB(255, 170, 60)
+					warn.TextTransparency = 0.1
+						+ 0.25 * (0.5 + 0.5 * math.sin(nowC * (if st.outside then 8 else 4)))
 				end
 			else
 				stormPill.Visible = false
@@ -932,11 +1007,11 @@ function CombatHudUI.init()
 			if goal and r then
 				local dx, dz = goal.x - r.Position.X, goal.z - r.Position.Z
 				local dist = math.sqrt(dx * dx + dz * dz)
+				local text = VisualCues.arrowLabel(goal.label, dist)
+				local cam = workspace.CurrentCamera
 				if dist > 30 then
 					-- iteration 5: the camera yaw is free; the arrow follows the screen
-					local look = if workspace.CurrentCamera
-						then workspace.CurrentCamera.CFrame.LookVector
-						else Vector3.new(0, -1, -1)
+					local look = if cam then cam.CFrame.LookVector else Vector3.new(0, -1, -1)
 					local a = HudMath.arrowAngle(
 						r.Position.X,
 						r.Position.Z,
@@ -944,16 +1019,61 @@ function CombatHudUI.init()
 						goal.z,
 						CameraMath.yawFromLook(look.X, look.Z)
 					)
-					arrowHolder.Position =
-						UDim2.new(0.5, math.sin(a) * K.arrowR, 0.5, -math.cos(a) * K.arrowR)
+					local rs = screen.rootSize()
+					local R = VisualCues.ringRadius(rs.X, rs.Y, K.arrowR) + VisualCues.bob(nowC)
+					local sa, ca = math.sin(a), -math.cos(a)
+					arrowHolder.Position = UDim2.new(0.5, sa * R, 0.5, ca * R)
 					arrow.Rotation = math.deg(a)
-					arrowLabel.Text = string.format("%s %dm", goal.label, math.floor(dist))
+					arrowGlow.Rotation = arrow.Rotation
+					arrowScale.Scale = VisualCues.pulse(nowC)
+					glowStroke.Transparency = 0.45 + 0.3 * (VisualCues.pulse(nowC) - 1) / VisualCues.PULSE_AMP
+					-- the chip is wide: push it further out sideways than vertically
+					local lx, ly = R + ARROW * 0.5 + 78, R + ARROW * 0.5 + ARROW_TEXT
+					arrowLabel.Position = UDim2.new(0.5, sa * lx, 0.5, ca * ly)
+					arrowLabel.Text = text
 					arrowHolder.Visible = true
+					arrowLabel.Visible = true
 				else
 					arrowHolder.Visible = false
+					arrowLabel.Visible = false
+				end
+				-- pin: on the goal when visible, else on the screen edge
+				if cam and dist > 12 then
+					local gy = if ArenaHeight then (tonumber(ArenaHeight.at(goal.x, goal.z)) or 0) else 0
+					local sp = cam:WorldToViewportPoint(Vector3.new(goal.x, gy + 6, goal.z))
+					local vp = cam.ViewportSize
+					local touchUi = Device.hasTouch()
+					local px, py, ang, onScreen = VisualCues.edgePin(
+						sp.X,
+						sp.Y,
+						sp.Z < 0,
+						vp.X,
+						vp.Y,
+						nil,
+						70,
+						if touchUi then 170 else 90
+					)
+					if onScreen then
+						-- hover above the goal, arrow down, bobbing
+						pin.Position = UDim2.fromOffset(px, py - PIN * 0.6 - VisualCues.bob(nowC))
+						pinArrow.Rotation = 180
+						pinLabel.Position = UDim2.new(0.5, 0, 0, -16)
+					else
+						local rad = math.rad(ang)
+						pin.Position = UDim2.fromOffset(px, py)
+						pinArrow.Rotation = ang + 90
+						-- the chip sits on the inward side of the arrow
+						pinLabel.Position = UDim2.new(0.5, -math.cos(rad) * 70, 0.5, -math.sin(rad) * 34)
+					end
+					pinLabel.Text = text
+					pin.Visible = true
+				else
+					pin.Visible = false
 				end
 			else
 				arrowHolder.Visible = false
+				arrowLabel.Visible = false
+				pin.Visible = false
 			end
 			-- wheel hover highlight (mouse)
 			if wheel.Visible and Device.mode() == "kbm" then
@@ -1012,6 +1132,10 @@ function CombatHudUI.destroy()
 		if a:IsA("Attachment") and string.sub(a.Name, 1, 10) == "PingAnchor" then
 			a:Destroy()
 		end
+	end
+	if objectiveGui then
+		objectiveGui:Destroy()
+		objectiveGui = nil
 	end
 	if vignetteGui then
 		vignetteGui:Destroy()

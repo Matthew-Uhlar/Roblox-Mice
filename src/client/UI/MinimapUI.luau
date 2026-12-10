@@ -255,8 +255,13 @@ function MinimapUI.build(parent: Instance, size: number, margin: number?): Handl
 			return f
 		end
 	end
-	pool("storm", plain(4, Color3.fromRGB(255, 70, 50), 3))
-	pool("stormNext", plain(3, C.white, 3))
+	-- iteration 11: thicker ring, and the next circle reads as outlined white dots
+	pool("storm", plain(5, Color3.fromRGB(255, 60, 40), 3))
+	pool("stormNext", function()
+		local f = plain(4, C.white, 3)()
+		Theme.stroke(Color3.fromRGB(40, 20, 10), 1).Parent = f
+		return f
+	end)
 	pool("stormCentre", function()
 		local f = plain(10, C.white, 4)()
 		Theme.stroke(Color3.fromRGB(255, 70, 50), 2).Parent = f
