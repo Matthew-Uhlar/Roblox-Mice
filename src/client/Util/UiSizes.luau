@@ -16,30 +16,57 @@ local UiSizes = {}
 
 export type Line = { name: string, h: number, text: number }
 
--- Toast stack (top-centre, under the HUD header).
+-- Toast stack. Iteration 11 (owner: "move toasts out of the centre, less
+-- clutter"): a narrow right-aligned stack in the top-right corner, left of
+-- the minimap in a run (UiSizes.toastSpot), small text, at most 3 on screen.
 function UiSizes.toast(dense: boolean)
 	if dense then
 		return {
-			w = 340,
-			text = 15,
-			padX = 10,
-			padY = 5,
+			w = 270,
+			text = 13,
+			padX = 8,
+			padY = 4,
 			gap = 4,
 			maxVisible = 3,
 			seconds = 2.4,
-			lineH = 18,
+			lineH = 16,
 		}
 	end
 	return {
-		w = 420,
-		text = 18,
-		padX = 12,
-		padY = 6,
-		gap = 5,
+		w = 260,
+		text = 15,
+		padX = 10,
+		padY = 5,
+		gap = 4,
 		maxVisible = 3,
 		seconds = 2.6,
 		lineH = 26,
 	}
+end
+
+-- Iteration 11: where the toast stack sits (design px; `right` = offset of the
+-- stack's right edge from the root's right edge, `top` from the root top).
+--   In a run (and on Results): top-right, level with the minimap and just left
+--   of it, so it clears the centred HUD header (headerW) and the right column
+--   (minimap, storm / wallet pills, kill feed, buffs). The width shrinks to the
+--   gap between the header and the minimap on narrow phones (>= minW).
+--   In the lobby: under the Squads panel on the right (300 x 470 at 14, 14).
+UiSizes.LOBBY_PANEL_BOTTOM = 14 + 470
+function UiSizes.toastSpot(
+	dense: boolean,
+	touch: number,
+	rootW: number,
+	lobby: boolean
+): { right: number, top: number, w: number }
+	local t = UiSizes.toast(dense)
+	if lobby then
+		return { right = 14, top = UiSizes.LOBBY_PANEL_BOTTOM + 10, w = t.w }
+	end
+	local h = UiSizes.hud(dense, touch)
+	local right = h.margin + h.minimap + 10
+	local free = (rootW - h.headerW) / 2 - right - 10
+	local minW = if dense then 200 else 180
+	return { right = right, top = 10, w = math.floor(math.clamp(free, minW, t.w)) }
 end
 
 -- In-run HUD.
@@ -321,14 +348,6 @@ end
 -- hover never moves them away from the pointer. Phones put them at the bottom.
 function UiSizes.barSlotY(dense: boolean, touch: number, slim: number, slot: number): number
 	return UiSizes.underHeader(dense, touch) + (slot - 1) * (slim + 8 + 6)
-end
-
--- Toast stack top: under the header, below the two bar slots on PC.
-function UiSizes.toastTop(dense: boolean, touch: number, slim: number?): number
-	if dense then
-		return UiSizes.barSlotY(dense, touch, slim or 36, 3)
-	end
-	return UiSizes.underHeader(dense, touch)
 end
 
 -- Gear swap prompt.

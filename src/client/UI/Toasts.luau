@@ -1,7 +1,8 @@
 --!strict
 -- Net.S2C.Toast queue with priorities (iteration 1 #13: P-7, C-8). Small
--- toasts stack top-centre under the run header, at most 3 on screen, each
--- ~2.4 s. The order and merging come from Util/ToastQueue:
+-- toasts stack in the top-right corner (iteration 11: left of the minimap in a
+-- run, under the Squads panel in the lobby; UiSizes.toastSpot), at most 3 on
+-- screen, ~2.4 s (info lines 70% of that: ToastQueue.lifetime). The order and merging come from Util/ToastQueue:
 --   critical (downs, Melt, gate, champions, boss) jump the line and are never
 --   dropped; rewards next; info is rate-limited and merged ("+N more");
 --   meta lines (Mousepedia, achievements, contracts) wait for the lobby or
@@ -9,7 +10,8 @@
 -- A repeat of a toast on screen merges into it ("×2", timer refreshed).
 --
 -- STAGE CLEAR banner: when the stage's boss falls (Fx t = "stageClear", or
--- Toasts.banner from other UIs), one big banner shows for BANNER_SECONDS and
+-- Toasts.banner from other UIs), one banner shows for BANNER_SECONDS at the top
+-- (iteration 11: right under the HUD header, not mid-screen) and
 -- the boss / chest / blessing / Epic toasts of that moment become its lines.
 
 local TweenService = game:GetService("TweenService")
@@ -24,7 +26,7 @@ local State = require(Client.Controllers.State)
 
 local Toasts = {}
 
-local BANNER_SECONDS = 3.6
+local BANNER_SECONDS = 3 -- iteration 11: was 3.6
 local BANNER_ABSORB = 2.5 -- seconds after the kill during which boss toasts join the banner
 
 local KIND_COLOR: { [string]: Color3 } = {
@@ -32,7 +34,6 @@ local KIND_COLOR: { [string]: Color3 } = {
 	good = Color3.fromRGB(190, 240, 170),
 	bad = Color3.fromRGB(255, 190, 175),
 }
-local CLASS_ICON: { [string]: string } = { info = "🧀", reward = "✨", critical = "⚠️", meta = "📖" }
 
 type Live = {
 	text: string,
@@ -60,17 +61,11 @@ local lastBannerHead: string? = nil
 local pump: () -> ()
 
 local function caption(t: Live): string
-	local icon = CLASS_ICON[t.class] or "🧀"
-	if string.find(t.text, "^[^%w%s]") then
-		icon = "" -- the text brings its own icon
-	end
-	return (if icon ~= "" then icon .. " " else "")
-		.. t.text
-		.. (if t.count > 1 then "  ×" .. t.count else "")
+	return ToastQueue.caption(t.text, t.class, t.count)
 end
 
 local function expire(t: Live, token: number)
-	task.delay(sizes.seconds + (if t.class == "critical" then 0.6 else 0), function()
+	task.delay(ToastQueue.lifetime(t.class, sizes.seconds, t.count), function()
 		if t.token ~= token then
 			return -- merged again: a fresh timer owns it
 		end
@@ -96,9 +91,9 @@ local function show(e: ToastQueue.Entry)
 	seq += 1
 	local frame = Theme.card({
 		LayoutOrder = if e.class == "critical" then -seq else seq,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 0.2,
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Size = UDim2.fromOffset(sizes.w, 0),
+		Size = UDim2.fromOffset(h.Size.X.Offset, 0),
 		Parent = h,
 	}, {
 		shadow = false,
@@ -106,7 +101,7 @@ local function show(e: ToastQueue.Entry)
 			then Theme.C.red
 			elseif e.class == "reward" then Theme.C.green
 			else nil,
-		stroke = if e.class == "critical" then 2.5 else 1.5,
+		stroke = if e.class == "critical" then 2 else 1,
 	})
 	Theme.padding(sizes.padX, sizes.padY).Parent = frame
 	local label = Theme.label({
@@ -114,6 +109,7 @@ local function show(e: ToastQueue.Entry)
 		Size = UDim2.new(1, 0, 0, sizes.lineH),
 		TextSize = sizes.text,
 		TextColor3 = KIND_COLOR[e.kind] or Theme.C.cream,
+		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 		Parent = frame,
 	})
@@ -251,24 +247,53 @@ function Toasts.init()
 	screen = Theme.screen("TrunkfallToasts", 40)
 	local dense = Theme.dense()
 	sizes = UiSizes.toast(dense)
+	local touch = Theme.TOUCH
 	local h = Theme.make("Frame", {
 		Name = "Toasts",
-		AnchorPoint = Vector2.new(0.5, 0),
+		AnchorPoint = Vector2.new(1, 0),
 		BackgroundTransparency = 1,
-		-- top-centre, under the HUD header (strip + rows + boss bar + banner)
-		Position = UDim2.new(0.5, 0, 0, UiSizes.toastTop(dense, Theme.TOUCH, Theme.SLIM)),
+		-- iteration 11: top-right corner (UiSizes.toastSpot), placed by `place`
+		Position = UDim2.new(1, -14, 0, 10),
 		Size = UDim2.fromOffset(sizes.w, sizes.maxVisible * (2 * sizes.lineH + 2 * sizes.padY + sizes.gap)),
 		Parent = screen.root,
-	})
-	Theme.list(Enum.FillDirection.Vertical, sizes.gap).Parent = h
+	}) :: Frame
+	Theme.list(Enum.FillDirection.Vertical, sizes.gap, Enum.HorizontalAlignment.Right).Parent = h
 	holder = h
+	local rootW = 1600
+	local placedKey = ""
+	local function place()
+		local ph = State.phase()
+		local lobby = ph == nil or ph == "Lobby"
+		local key = tostring(lobby) .. ":" .. rootW
+		if key == placedKey then
+			return -- "run" changes often; only a new phase kind or width moves it
+		end
+		placedKey = key
+		local spot = UiSizes.toastSpot(dense, touch, rootW, lobby)
+		h.Position = UDim2.new(1, -spot.right, 0, spot.top)
+		h.Size = UDim2.fromOffset(spot.w, sizes.maxVisible * (2 * sizes.lineH + 2 * sizes.padY + sizes.gap))
+		for _, ch in h:GetChildren() do
+			if ch:IsA("GuiObject") then
+				ch.Size = UDim2.fromOffset(spot.w, 0)
+			end
+		end
+	end
+	table.insert(
+		conns,
+		screen.onResize(function(size: Vector2)
+			rootW = size.X
+			place()
+		end)
+	)
+	table.insert(conns, State.subscribe("run", place, true))
 
-	-- STAGE CLEAR banner (upper third, under the header)
+	-- STAGE CLEAR banner: a brief top banner right under the HUD header
+	-- (iteration 11: was centred at 30% of the screen height)
 	local bw = if dense then 460 else 560
 	local f = Theme.make("Frame", {
 		Name = "StageBanner",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.3),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, UiSizes.underHeader(dense, touch)),
 		Size = UDim2.fromOffset(bw, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -279,8 +304,8 @@ function Toasts.init()
 	Theme.list(Enum.FillDirection.Vertical, 2, Enum.HorizontalAlignment.Center).Parent = f
 	local tl = Theme.label({
 		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, if dense then 52 else 60),
-		TextSize = if dense then 46 else 54,
+		Size = UDim2.new(1, 0, 0, if dense then 40 else 48),
+		TextSize = if dense then 34 else 40,
 		TextColor3 = Theme.C.cheese,
 		Text = "STAGE CLEAR!",
 		ZIndex = 5,

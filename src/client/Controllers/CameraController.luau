@@ -1,6 +1,9 @@
 --!strict
 -- Top-down camera (~55° pitch) that springs after the character.
 -- Scroll wheel / pinch zoom within limits.
+-- Iteration 11: the pitch (Camera angle) and the base zoom (Camera distance)
+-- are player settings (Util/CameraSettings, SettingsUI); the zoom clamp is
+-- CameraSettings.MIN_ZOOM..MAX_ZOOM for every input.
 -- Iteration 5 (A2): the yaw is free (Util/CameraMath has the conventions):
 --   PC       hold the right mouse button and drag (a short right-CLICK still
 --            fires the ability, InputController asks CameraController.rmbDragged),
@@ -30,6 +33,7 @@ local UserInputService = game:GetService("UserInputService")
 local Client = script.Parent.Parent
 local Device = require(Client.Util.Device)
 local CameraMath = require(Client.Util.CameraMath)
+local CameraSettings = require(Client.Util.CameraSettings)
 
 local DetailLevel: any = nil
 do
@@ -185,10 +189,10 @@ function CameraController.slowAmount(): number
 	return math.clamp(left / slowLen, 0, 1)
 end
 
-local PITCH = math.rad(55)
+-- iteration 11: pitch and base zoom come from the Camera angle / distance
+-- settings (Util/CameraSettings; defaults 55° and 60 / 66 studs as before)
+local pitch = CameraSettings.pitchRad(CameraSettings.DEFAULT_PITCH)
 local FOV = 45
-local MIN_ZOOM = 34
-local MAX_ZOOM = 118
 local FOLLOW_RATE = 10 -- higher = snappier follow
 local ZOOM_RATE = 10
 local WHEEL_STEP = 6
@@ -245,7 +249,7 @@ local rotTouches: { [InputObject]: { start: Vector2, last: Vector2, rotating: bo
 local twisting = false
 local lastTwist = 0
 
-local zoom = if Device.isMobile() then 66 else 60
+local zoom = CameraSettings.zoomFor(CameraSettings.DEFAULT_DIST, Device.isMobile())
 local targetZoom = zoom
 local focus: Vector3? = nil
 local shakeAmp = 0
@@ -257,8 +261,9 @@ local sprintAmt = 0
 local connections: { RBXScriptConnection } = {}
 local bound = false
 
+-- one clamp for the setting, scroll wheel, pinch and stick zoom
 local function clampZoom(z: number): number
-	return math.clamp(z, MIN_ZOOM, MAX_ZOOM)
+	return CameraSettings.clampZoom(z)
 end
 
 local function characterVelocity(): Vector3
@@ -485,7 +490,7 @@ local function step(dt: number)
 		CameraController.resetYaw()
 	end
 	yaw = CameraMath.approach(yaw, targetYaw, CameraMath.RATE, dt)
-	local ox, oy, oz = CameraMath.offset(yaw, PITCH, zoom)
+	local ox, oy, oz = CameraMath.offset(yaw, pitch, zoom)
 	local offset = Vector3.new(ox, oy, oz)
 
 	-- look-ahead: lead the view a little toward where you are walking
@@ -574,6 +579,29 @@ function CameraController.init()
 			end
 		end, true)
 		table.insert(connections, { Disconnect = unsub } :: any)
+	end
+
+	-- iteration 11: Camera angle / distance (SettingsUI writes State "camPick";
+	-- the saved profile.settings.camPitch / camDist apply when the profile loads).
+	-- A new distance resets the zoom to it; scroll / pinch move it within the clamp.
+	if State and type(State.subscribe) == "function" and type(State.get) == "function" then
+		local appliedDist: string? = nil
+		local function applyCam()
+			local cs = CameraSettings.fromProfile(State.get("profile"), State.get("camPick"))
+			pitch = CameraSettings.pitchRad(cs.camPitch)
+			if cs.camDist ~= appliedDist then
+				local first = appliedDist == nil
+				appliedDist = cs.camDist
+				targetZoom = CameraSettings.zoomFor(cs.camDist, Device.isMobile())
+				if first then
+					zoom = targetZoom
+				end
+			end
+		end
+		local u1 = State.subscribe("camPick", applyCam, true)
+		local u2 = State.subscribe("profile", applyCam)
+		table.insert(connections, { Disconnect = u1 } :: any)
+		table.insert(connections, { Disconnect = u2 } :: any)
 	end
 
 	pcall(function()

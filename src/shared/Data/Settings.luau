@@ -14,6 +14,9 @@
 --       castMode = "quick" | "hold"         (iteration 7, team Client: ability keys
 --                                             cast on press, or hold to aim and cast
 --                                             on release; default "quick" stored as nil)
+--       camPitch = "40".."70" (5° steps), camDist = "70".."140" (% steps of 10)
+--                                            (iteration 11: camera angle / distance;
+--                                             defaults "55" / "100" stored as nil)
 --     The default is "full", stored as nil (profile default nil = full), so
 --     choosing "full" clears the key.
 
@@ -41,6 +44,10 @@ Settings.STRING_KEYS = table.freeze({
 	models = table.freeze({ "detailed", "classic" }),
 	-- iteration 7 (team Client): Ability casting: Quick (cast on press) / Hold to aim
 	castMode = table.freeze({ "quick", "hold" }),
+	-- iteration 11 (team Client): camera angle (pitch degrees) and distance (% of
+	-- the base zoom), client/Util/CameraSettings; defaults "55" / "100" stored as nil
+	camPitch = table.freeze({ "40", "45", "50", "55", "60", "65", "70" }),
+	camDist = table.freeze({ "70", "80", "90", "100", "110", "120", "130", "140" }),
 })
 
 Settings.DEFAULTS = table.freeze({
@@ -50,6 +57,8 @@ Settings.DEFAULTS = table.freeze({
 	castSfx = "full",
 	models = "detailed", -- iteration 7 (team Mesh)
 	castMode = "quick", -- iteration 7 (team Client)
+	camPitch = "55", -- iteration 11 (team Client)
+	camDist = "100",
 })
 
 -- Every key SetSetting accepts (bool keys first, then the string keys).
@@ -61,6 +70,8 @@ Settings.KEYS = table.freeze((function()
 	table.insert(out, "castSfx")
 	table.insert(out, "models") -- iteration 7 (team Mesh)
 	table.insert(out, "castMode") -- iteration 7 (team Client)
+	table.insert(out, "camPitch") -- iteration 11 (team Client): camera angle
+	table.insert(out, "camDist") -- iteration 11 (team Client): camera distance
 	table.insert(out, "binds") -- iteration 8 (team Client): keybinds, Settings.validBinds
 	return out
 end)())

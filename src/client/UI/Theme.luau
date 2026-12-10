@@ -23,6 +23,7 @@ local UserInputService = game:GetService("UserInputService")
 local Client = script.Parent.Parent
 local Device = require(Client.Util.Device)
 local Layout = require(Client.Util.Layout)
+local MobileScale = require(Client.Util.MobileScale)
 local UiSizes = require(Client.Util.UiSizes)
 local Icons = require(script.Parent.Icons)
 local Skin = require(script.Parent.Skin)
@@ -101,6 +102,14 @@ Theme.TYPE = {
 }
 
 local currentScale = 1
+-- iteration 11: phones shrink the UI (Util/MobileScale); PCs keep factor 1
+local shrunk = false
+local function fittedScale(w: number, h: number): number
+	local fit = Layout.fitScale(w, h)
+	local s = MobileScale.apply(fit, Device.isMobile())
+	shrunk = s ~= fit
+	return s
+end
 
 -- Safe viewport (screen px) from the camera and the core-GUI inset. Only a
 -- fallback: ScreenGuis use CoreUISafeInsets, so their AbsoluteSize is better.
@@ -130,7 +139,7 @@ Theme.SLIM = Layout.slimSize(1, false)
 do
 	local w, h = cameraViewport()
 	if w and h then
-		currentScale = Layout.fitScale(w, h)
+		currentScale = fittedScale(w, h)
 		Theme.TOUCH = Layout.touchSize(currentScale, Device.hasTouch())
 		Theme.SLIM = Layout.slimSize(currentScale, Device.hasTouch())
 	end
@@ -187,7 +196,7 @@ Theme.MENU_SCREENS = {
 -- The design size `size` menu text renders at now (Theme's menu text floor:
 -- Layout.textSize at the current scale).
 function Theme.renderedText(size: number): number
-	return Layout.textSize(size, currentScale, Device.hasTouch(), true)
+	return Layout.textSize(size, MobileScale.textScale(currentScale, shrunk), Device.hasTouch(), true)
 end
 
 -- A list row (`f`, AutomaticSize Y) that never comes out shorter than its
@@ -1659,7 +1668,12 @@ function Theme.screen(name: string, displayOrder: number?): Screen
 				end)
 			)
 		end
-		local want = Layout.textSize(design, currentScale * restScaleOf(t), Device.hasTouch(), menuScreen)
+		local want = Layout.textSize(
+			design,
+			MobileScale.textScale(currentScale, shrunk) * restScaleOf(t),
+			Device.hasTouch(),
+			menuScreen
+		)
 		if t.TextSize ~= want then
 			applyingText = true
 			t.TextSize = want
@@ -1685,7 +1699,7 @@ function Theme.screen(name: string, displayOrder: number?): Screen
 			end
 			w, h = cw, ch
 		end
-		local s = Layout.fitScale(w, h)
+		local s = fittedScale(w, h)
 		currentScale = s
 		Theme.TOUCH = Layout.touchSize(s, Device.hasTouch())
 		Theme.SLIM = Layout.slimSize(s, Device.hasTouch())

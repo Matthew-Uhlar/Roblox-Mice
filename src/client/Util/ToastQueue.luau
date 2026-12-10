@@ -192,6 +192,34 @@ function ToastQueue.push(self: Queue, text: string, kind: string?, inRun: boolea
 	return "queued"
 end
 
+-- Iteration 11: seconds a toast stays up. Low-priority info lines go quicker
+-- (INFO_LIFE x base), critical ones linger CRITICAL_EXTRA s, and a merged
+-- repeat ("×n") gets MERGE_EXTRA s per extra copy, up to MERGE_CAP s.
+ToastQueue.INFO_LIFE = 0.7
+ToastQueue.CRITICAL_EXTRA = 0.6
+ToastQueue.MERGE_EXTRA = 0.3
+ToastQueue.MERGE_CAP = 1.2
+function ToastQueue.lifetime(class: string, base: number, count: number?): number
+	local t = if class == "info" or class == "meta"
+		then base * ToastQueue.INFO_LIFE
+		elseif class == "critical" then base + ToastQueue.CRITICAL_EXTRA
+		else base
+	local extra = math.max((count or 1) - 1, 0) * ToastQueue.MERGE_EXTRA
+	return t + math.min(extra, ToastQueue.MERGE_CAP)
+end
+
+-- The text a live toast shows: its icon (unless the text brings one) and a
+-- "×n" for merged repeats.
+ToastQueue.CLASS_ICON =
+	{ info = "🧀", reward = "✨", critical = "⚠️", meta = "📖" } :: { [string]: string }
+function ToastQueue.caption(text: string, class: string, count: number): string
+	local icon = ToastQueue.CLASS_ICON[class] or "🧀"
+	if string.find(text, "^[^%w%s]") then
+		icon = "" -- the text brings its own icon
+	end
+	return (if icon ~= "" then icon .. " " else "") .. text .. (if count > 1 then "  ×" .. count else "")
+end
+
 -- Next entry to show at `now`, or nil. Info toasts wait INFO_GAP apart; when
 -- several infos pile up behind the gap, they are merged into one line.
 function ToastQueue.pop(self: Queue, now: number): Entry?
